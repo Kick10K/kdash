@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 
 import config as C
-from sector_rotation import sector_rotation
+from sector_rotation import WINDOWS, rotation_windows, sector_rotation
 
 INV = C.INVESTORS
 INV_KEYS = INV + ["기관"]
@@ -37,10 +37,11 @@ class Panel:
     def __init__(self, days: list[dict]):
         self.dates = [d["date"] for d in days]
         self.close = pd.DataFrame({d["date"]: {t: v["c"] for t, v in d["stocks"].items()} for d in days}).T
-        self.ret = pd.DataFrame({d["date"]: {t: v["r"] for t, v in d["stocks"].items()} for d in days}).T
+        self.raw_ret = pd.DataFrame({d["date"]: {t: v["r"] for t, v in d["stocks"].items()} for d in days}).T
         self.cap = pd.DataFrame({d["date"]: {t: v["cap"] for t, v in d["stocks"].items()} for d in days}).T
         self.close = self.close.reindex(self.dates)
-        self.ret = self.ret.reindex(self.dates).fillna(0).clip(-30, 30)
+        self.raw_ret = self.raw_ret.reindex(self.dates)
+        self.ret = self.raw_ret.fillna(0).clip(-30, 30)
         self.cap = self.cap.reindex(self.dates).ffill()
         last = days[-1]["stocks"]
         self.name = {t: v["n"] for d in days for t, v in d["stocks"].items()}
@@ -238,6 +239,22 @@ def diagnose(r3, r5, r20, breadth, breadth_prev, above_ma):
 
 def lead_tag(x):
     return "주도" if x >= C.LEAD_EXCESS else ("약세" if x <= -C.LEAD_EXCESS else "동행")
+
+
+def sector_card_members(P: Panel, t: str, sectors: list, members_all: dict) -> dict:
+    upto = P.dates.index(t) + 1
+    dates = P.dates[max(0, upto - 5):upto]
+    present = P.close.loc[t].dropna().index
+    returns = ((1 + P.raw_ret.loc[dates] / 100).prod(min_count=5) - 1) * 100
+    result = {}
+    for sector in sectors:
+        name = sector["sector"]
+        result[name] = [
+            {"t": ticker, "n": P.name.get(ticker, ticker),
+             "r5": r2(returns.get(ticker))}
+            for ticker in members_all.get(name, []) if ticker in present
+        ]
+    return result
 
 
 def sector_analysis(P: Panel, t: str, members_all: dict, top_sets_by_day: dict):
@@ -526,15 +543,18 @@ def build_many(targets):
     P = Panel(days)
     targets = [t for t in targets if t in P.dates]
     primary, members_all, tag = load_sector_map(P.name)
-    daily = {d["date"]: d for d in days}
+    daily_rotation = {d["date"]: sector_rotation(d, primary) for d in days}
     top_cache = {}
     snaps = run_tracking_all(P, targets, top_cache)
     for t in targets:
         P.cap_last = P.cap.loc[t].dropna()
-        yield t, _build_one(P, t, primary, members_all, tag, top_cache, snaps[t], daily[t])
+        upto = P.dates.index(t) + 1
+        period = P.dates[max(0, upto - max(WINDOWS)):upto]
+        yield t, _build_one(P, t, primary, members_all, tag, top_cache, snaps[t],
+                           rotation_windows(period, daily_rotation))
 
 
-def _build_one(P, t, primary, members_all, tag, top_cache, snap, day):
+def _build_one(P, t, primary, members_all, tag, top_cache, snap, rotations):
     upto = P.dates.index(t)
     tops, _ = top_lists(P, t)
     for d in P.dates[max(0, upto - max(C.BUBBLE_WINDOWS) + 1): upto + 1]:
@@ -590,7 +610,8 @@ def _build_one(P, t, primary, members_all, tag, top_cache, snap, day):
         "backtest": backtest,
         "sectors": sectors,
         "sector_series": sec_series,
-        "sector_rotation": sector_rotation(day, primary),
+        "sector_rotation_windows": rotations,
+        "sector_card_members": sector_card_members(P, t, sectors[:8], members_all),
         "bubble": bubble,
         "sector_names": sorted(members_all.keys()),
         "n_days_stored": len(raw_dates()),

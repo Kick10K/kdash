@@ -88,15 +88,21 @@ tr:last-child td{border-bottom:0}
 th{cursor:pointer;user-select:none} th:hover{color:var(--accent)} th::after{content:attr(data-arrow);color:var(--accent)}
 th.l,td.l{text-align:left} th.c,td.c{text-align:center}
 td .nm{font-weight:600}
+.stock-link{color:inherit;text-decoration:underline;text-decoration-color:var(--accent);text-underline-offset:2px}
+.stock-link:hover{color:var(--accent)}
 tr.hi3 td{background:color-mix(in srgb,var(--hi3) 55%,var(--panel))}
 tr.hi2 td{background:var(--hi2)}
 tr.lo3 td{background:var(--lo3)}
 tr.lo2 td{background:var(--lo2)}
 .sectop{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
 .sectop ol{margin:6px 0 0;padding:0;list-style:none;display:grid;gap:4px}
-.sectop li{display:grid;grid-template-columns:18px 1fr auto;gap:6px;align-items:baseline;font-size:13px}
-.sectop li .bar{grid-column:2/4;height:4px;border-radius:2px;background:var(--line);overflow:hidden}
-.sectop li .bar i{display:block;height:100%}
+.sectop li{font-size:13px;min-width:0}
+.sectop-btn{display:grid;width:100%;grid-template-columns:18px minmax(0,1fr) auto;gap:4px 6px;align-items:baseline;text-align:left;background:none;border:0;border-radius:6px;padding:3px 4px;cursor:pointer}
+.sectop-btn:hover,.sectop-btn[aria-expanded="true"]{background:var(--accent-soft)}
+.sectop-btn .bar{position:static;grid-column:2/4;height:4px;border-radius:2px;background:var(--line);overflow:hidden;border:0}
+.sectop-btn .bar i{display:block;height:100%}
+.sectop-detail{margin-top:12px;scroll-margin-top:130px}
+.slot .lab{padding:0;background:none;border:0;cursor:pointer}
 td.sum{background:var(--sum-bg)}
 .star{color:#d79a1c;margin-left:3px}
 .scroll-y{max-height:560px;overflow:auto}
@@ -118,6 +124,10 @@ details.crit{margin-top:10px;font-size:12.5px;color:var(--muted)}
 details.crit summary{cursor:pointer;font-weight:600}
 .risk{font-weight:700;padding:3px 10px;border-radius:999px}
 .rotation{margin-top:16px}
+.rotation-controls{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.sector-card{width:100%;text-align:left;cursor:pointer}
+.sector-card:hover,.sector-card[aria-expanded="true"]{border-color:var(--accent)}
+.sector-card-detail{margin-top:12px;scroll-margin-top:130px}
 .rotation-summary{display:flex;justify-content:space-between;gap:12px;margin-top:12px;font-weight:600}
 .rotation-plot{position:relative;--label:clamp(86px,27%,170px)}
 .rotation-lines{position:absolute;inset:0 var(--label);width:calc(100% - 2 * var(--label));height:100%;overflow:visible}
@@ -140,7 +150,7 @@ details.crit summary{cursor:pointer;font-weight:600}
 .slot .lab{font-size:11px;font-weight:700;color:var(--accent)}
 .legend{display:flex;gap:12px;font-size:11.5px;color:var(--muted)}
 .legend i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:4px}
-.card-s h4{margin:2px 0 4px;font-size:17px}
+.card-s .sector-name{display:block;margin:2px 0 4px;font-size:17px}
 .empty{padding:24px;text-align:center;color:var(--muted)}
 .cmpbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:10px}
 .x{border:0;background:none;cursor:pointer;color:inherit;padding:0 0 0 2px}
@@ -211,9 +221,25 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
   <section class="sec" id="sector">
     <div class="sh"><h2>섹터 순위 · 패턴</h2><span class="meta">대표주(시총 상위 최대 12종목) 동일가중 · 시장 대비 초과수익 기준</span></div>
     <div class="grid g4" id="secCards"></div>
+    <section class="panel sector-card-detail" id="sectorCardDetail" aria-labelledby="sectorCardTitle" hidden>
+      <div class="sh"><div><h3 id="sectorCardTitle" tabindex="-1"></h3><div class="sub" id="sectorCardMeta"></div></div>
+        <button type="button" class="ib" id="sectorCardClose">닫기</button></div>
+      <div class="tw scroll-y"><table id="sectorCardStocks"></table></div>
+    </section>
     <div class="panel rotation" id="sectorRotation">
       <h3>섹터 간 이동</h3>
-      <div class="sub" id="rotationMeta">사모·연기금·투신 합산 · 시장 공통 흐름 차감</div>
+      <div class="rotation-controls">
+        <div class="seg" id="rotationMarket" role="group" aria-label="섹터 이동 시장">
+          <button type="button" class="on" data-value="KS" aria-pressed="true">코스피</button>
+          <button type="button" data-value="KQ" aria-pressed="false">코스닥</button>
+        </div>
+        <div class="seg" id="rotationPeriod" role="group" aria-label="섹터 이동 기간">
+          <button type="button" class="on" data-value="1" aria-pressed="true">당일</button>
+          <button type="button" data-value="5" aria-pressed="false">5거래일</button>
+          <button type="button" data-value="20" aria-pressed="false">20거래일</button>
+        </div>
+      </div>
+      <div class="sub" id="rotationMeta" aria-live="polite">사모·연기금·투신 합산 · 시장 공통 흐름 차감</div>
       <div class="sub">연결선은 초과 순매도·순매수대금을 비례 배분한 추정치입니다.</div>
       <div id="rotationChart"></div>
       <details class="crit" id="rotationData" hidden>
@@ -222,7 +248,7 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
       </details>
       <details class="crit">
         <summary>계산 기준</summary>
-        <p>기준 거래일의 코스피·코스닥 각각에서 사모·연기금·투신의 종목별 순매수대금을 더합니다. 각 시장 합계에 종목의 당일 시가총액 비중을 곱해 종목별 시장 배분액을 계산합니다. 종목의 실제 순매수대금에서 시장 배분액을 뺀 뒤, 종목마다 하나의 섹터에 넣어 합산합니다. 스팩을 제외하고 섹터 매핑이 없는 종목은 ‘미분류 종목’에 합산합니다.</p>
+        <p>기준 거래일의 코스피·코스닥 각각에서 사모·연기금·투신의 종목별 순매수대금을 더합니다. 각 시장 합계에 종목의 당일 시가총액 비중을 곱해 종목별 시장 배분액을 계산합니다. 종목의 실제 순매수대금에서 시장 배분액을 뺀 뒤, 종목마다 하나의 섹터에 넣어 합산합니다. 스팩을 제외하고 섹터 매핑이 없는 종목은 ‘미분류 종목’에 합산합니다. 5·20거래일 보기는 기준일을 포함해 일별 실제액과 시장 배분액, 차감 후 금액을 각각 합산합니다.</p>
         <p>차트는 양쪽에서 금액이 큰 6개 섹터까지만 따로 표시하고 나머지는 합칩니다. 선의 금액은 출발 섹터의 초과 순매도 절댓값에 도착 섹터의 초과 순매수대금을 곱한 뒤, 양쪽 합계 중 큰 금액으로 나눕니다.</p>
       </details>
     </div>
@@ -253,6 +279,10 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
     <div class="panel" style="margin-bottom:12px">
       <div class="sh" style="margin-bottom:4px"><h3 id="secTopTitle">섹터 TOP 5</h3><span class="meta">아래 세 표(상위 40)에 든 종목을 섹터별로 묶은 금액 합계 · 미지정 종목 제외</span></div>
       <div class="sectop" id="secTop"></div>
+      <section class="sectop-detail" id="secTopDetail" aria-labelledby="secTopDetailTitle" hidden>
+        <div class="sh"><h3 id="secTopDetailTitle" tabindex="-1"></h3><button type="button" class="ib" id="secTopClose">닫기</button></div>
+        <div class="tw"><table id="secTopStocks"></table></div>
+      </section>
     </div>
     <div class="grid g3" id="lists"></div>
 
@@ -266,7 +296,7 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
     <div class="chips" id="trkFilter" style="margin-bottom:8px"></div>
     <div class="tw scroll-y"><table id="trkTbl"></table></div>
     <div class="panel" style="margin-top:12px">
-      <div class="sh"><h3>사후검증 비교 <span class="sub">종목명을 눌러 최대 5개</span></h3></div>
+      <div class="sh"><h3>사후검증 비교 <span class="sub">추적 표의 종목명 외 영역을 눌러 최대 5개</span></h3></div>
       <div class="cmpbar" id="cmpChips"></div>
       <div class="grid g2">
         <div><div class="lbl">주가 (첫 감지일 종가 = 100)</div><div class="cv"><canvas id="cmpPx"></canvas></div></div>
@@ -297,14 +327,14 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
   </section>
 </main>
 
-<script src="data/sector-rotation-history.js"></script>
+<script src="stock-link.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script>
 (function(){
 "use strict";
 const INV=["사모","연기금","투신"], INV_S={"사모":"사","연기금":"연","투신":"투"};
 const $=s=>document.querySelector(s);
-const st={src:"data/",dates:[],date:null,D:null,side:"buy",slots:[],slot:0,bubW:"20",bubOff:new Set(),fundN:125,cmp:[],trkF:null};
+const st={src:"data/",dates:[],date:null,D:null,side:"buy",slots:[],slot:0,bubW:"20",bubOff:new Set(),fundN:125,cmp:[],trkF:null,rotationMarket:"KS",rotationPeriod:"1"};
 const charts={};
 const store={get(k,d){try{const v=localStorage.getItem("kd_"+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem("kd_"+k,JSON.stringify(v))}catch(e){}}};
 let overrides=store.get("ov",{});
@@ -441,17 +471,36 @@ $("#fundRange").onclick=e=>{const b=e.target.closest("button");if(!b)return;st.f
 /* ===== 섹터 ===== */
 const patCls=p=>/강한지속/.test(p)?"c-up":/완전악화|하락전환/.test(p)?"c-risk":/약세/.test(p)?"c-warn":/개선/.test(p)?"c-ok":"";
 const badgeCls=b=>({"상승지속":"c-ok","상승피로":"c-warn","건강한 눌림":"c-acc","하락전환 위험":"c-risk","하락지속":"c-risk","반등시도":"c-vio"}[b]||"");
+for(const id of ["rotationMarket","rotationPeriod"]){
+  const group=document.getElementById(id);
+  group.addEventListener("click",e=>{
+    const button=e.target.closest("button");
+    if(!button||!st.D)return;
+    st[id]=button.dataset.value;
+    for(const choice of group.children){
+      const active=choice===button;
+      choice.classList.toggle("on",active);
+      choice.setAttribute("aria-pressed",String(active));
+    }
+    renderSectorRotation();
+  });
+}
+
 function renderSectorRotation(){
-  const rows=st.D.sector_rotation===undefined&&st.src==="data/" ? window.KD_ROTATION_HISTORY?.[st.D.date] : st.D.sector_rotation;
+  const period=st.D.sector_rotation_windows?.[st.rotationPeriod];
+  const rows=period?.markets[st.rotationMarket];
   const chart=$("#rotationChart"), data=$("#rotationData");
-  $("#rotationMeta").textContent=`${st.D.date} · 사모·연기금·투신 합산 · 시장 공통 흐름 차감 · 억원`;
+  const market=st.rotationMarket==="KS"?"코스피":"코스닥";
+  const dates=period&&period.from!==st.D.date?`${period.from}~${st.D.date}`:st.D.date;
+  const label=st.rotationPeriod==="1"?"당일":`${st.rotationPeriod}거래일 누적`;
+  $("#rotationMeta").textContent=`${market} · ${dates} · ${label} · 사모·연기금·투신 합산 · 억원`;
   data.hidden=!rows?.length;
   if(data.hidden){
-    chart.innerHTML='<p class="empty">이 거래일에 표시할 섹터 이동 자료가 없습니다.</p>';
+    chart.innerHTML='<p class="empty">선택한 시장·기간의 수급 자료가 충분하지 않습니다.</p>';
     return;
   }
   const amount=(v,d=1)=>fN(Math.abs(v)/100<.5*10**(-d)?0:v/100,d);
-  $("#rotationTable").innerHTML='<caption class="sub">기준 거래일의 3기관 합산 순매수대금 (억원)</caption>'+
+  $("#rotationTable").innerHTML=`<caption class="sub">${market} ${label} 3기관 순매수대금 (억원)</caption>`+
     '<thead><tr><th scope="col" class="l">섹터</th><th scope="col">실제</th><th scope="col">시장 배분액</th><th scope="col">차감 후</th></tr></thead><tbody>'+
     rows.slice().sort((a,b)=>b.excess-a.excess).map(r=>
       `<tr><td class="l">${esc(r.sector)}</td><td>${amount(r.actual,2)}</td><td>${amount(r.expected,2)}</td><td class="${cls(r.excess)}">${amount(r.excess,2)}</td></tr>`).join("")+"</tbody>";
@@ -490,20 +539,57 @@ function renderSectorRotation(){
     ${labels(out.nodes,"out","dn")}${labels(incoming.nodes,"in","up")}</div>`;
 }
 
+const sectorCards=$("#secCards"),sectorCardDetail=$("#sectorCardDetail");
+let sectorCardOpen=null;
+function closeSectorCard(){
+  sectorCardOpen?.setAttribute("aria-expanded","false");
+  sectorCardOpen=null;
+  sectorCardDetail.hidden=true;
+}
+sectorCards.addEventListener("click",e=>{
+  const button=e.target.closest(".sector-card");
+  if(!button)return;
+  const wasOpen=button===sectorCardOpen;
+  closeSectorCard();
+  if(wasOpen)return;
+  const sector=st.D.sectors[+button.dataset.index];
+  const full=st.D.sector_card_members?.[sector.sector];
+  const stocks=[...(full||sector.members||[])].sort((a,b)=>
+    (b.r5??-Infinity)-(a.r5??-Infinity)||a.n.localeCompare(b.n,"ko"));
+  const title=$("#sectorCardTitle");
+  title.textContent=`${sector.sector} ${stocks.length}종목`;
+  $("#sectorCardMeta").textContent=`${st.D.date} 기준 · ${full?"섹터 매핑 종목":"대표주"} · 최근 5거래일 주가 수익률 내림차순`;
+  $("#sectorCardStocks").innerHTML='<thead><tr><th scope="col" class="c">순위</th><th scope="col" class="l">종목</th><th scope="col">5거래일 수익률</th></tr></thead><tbody>'+
+    stocks.map((r,i)=>`<tr><td class="c">${r.r5==null?"–":i+1}</td><td class="l"><span class="nm">${stockLink(r.n,r.t)}</span><div class="code">${esc(r.t)}</div></td><td>${pc(r.r5)}</td></tr>`).join("")+"</tbody>";
+  sectorCardOpen=button;
+  button.setAttribute("aria-expanded","true");
+  sectorCardDetail.hidden=false;
+  title.focus({preventScroll:true});
+  if(title.getBoundingClientRect().bottom>window.innerHeight)sectorCardDetail.scrollIntoView({block:"start"});
+});
+$("#sectorCardClose").addEventListener("click",()=>{
+  const button=sectorCardOpen;
+  closeSectorCard();
+  button?.focus();
+});
+
 function renderSectors(){
   const S=st.D.sectors;
+  closeSectorCard();
   if(!S.length){$("#secCards").innerHTML='<div class="empty">섹터 매핑이 없습니다. collector/build_sectors.py 를 실행하세요.</div>';$("#secTbl").innerHTML="";$("#secCharts").innerHTML="";return}
-  $("#secCards").innerHTML=S.slice(0,8).map(s=>`<div class="panel card-s"><div class="sub">${s.rank}위 · ${s.mk==="KOSPI"?"코스피":"코스닥"} 대비</div><h4>${esc(s.sector)}</h4>
-    <div class="chips"><span class="chip ${patCls(s.pattern)}">${s.pattern}</span><span class="chip ${badgeCls(s.badge)}">${s.badge}</span></div>
-    <div class="sub" style="margin-top:6px">${s.leader} · 3일 ${fP(s.r["3"])} · 1개월 ${fP(s.r["20"])} · 확산 ${s.breadth}%</div></div>`).join("");
+  sectorCards.innerHTML=S.slice(0,8).map((s,i)=>`<button type="button" class="panel card-s sector-card" data-index="${i}" aria-controls="sectorCardDetail" aria-expanded="false">
+    <span class="sub">${s.rank}위 · ${s.mk==="KOSPI"?"코스피":"코스닥"} 대비</span><strong class="sector-name">${esc(s.sector)}</strong>
+    <span class="chips"><span class="chip ${patCls(s.pattern)}">${s.pattern}</span><span class="chip ${badgeCls(s.badge)}">${s.badge}</span></span>
+    <span class="sub" style="display:block;margin-top:6px">${s.leader} · 3일 ${fP(s.r["3"])} · 1개월 ${fP(s.r["20"])} · 확산 ${s.breadth}%</span></button>`).join("");
   // slots
   const avail=S.map(s=>s.sector);
   if(!st.slots.length)st.slots=avail.slice(0,6);
   st.slots=st.slots.map((s,i)=>avail.includes(s)?s:avail.find(a=>!st.slots.includes(a))||avail[i]).filter(Boolean);if(st.slot>=st.slots.length)st.slot=0;
-  $("#secCharts").innerHTML=st.slots.map((s,i)=>`<div class="panel slot${i===st.slot?" on":""}" data-i="${i}" role="button" tabindex="0" aria-label="차트 ${i+1} 선택">
-    <div class="sh" style="margin-bottom:4px"><div><span class="lab">차트 ${i+1}${i===st.slot?" 선택됨":""}</span><h3>${esc(s)}</h3></div>
+  const sectorByName=new Map(S.map(s=>[s.sector,s]));
+  $("#secCharts").innerHTML=st.slots.map((s,i)=>`<div class="panel slot${i===st.slot?" on":""}" data-i="${i}">
+    <div class="sh" style="margin-bottom:4px"><div><button type="button" class="lab" aria-pressed="${i===st.slot}">차트 ${i+1}${i===st.slot?" 선택됨":""}</button><h3>${esc(s)}</h3></div>
     <div class="legend"><span><i style="background:var(--up)"></i>대표주</span><span><i style="background:var(--down)"></i>${st.D.sector_series[s]?.mk==="KOSPI"?"코스피":"코스닥"}</span></div></div>
-    <div class="sub" style="margin-bottom:4px">대표주: ${esc((st.D.sector_series[s]?.lead||[]).join(" · "))}${(()=>{const o=st.D.sectors.find(x=>x.sector===s);return o&&o.n>3?` 외 ${o.n-3}종목`:""})()}</div>
+    <div class="sub" style="margin-bottom:4px">대표주: ${(st.D.sector_series[s]?.lead||[]).map(name=>stockLink(name,sectorByName.get(s)?.members?.find(r=>r.n===name)?.t)).join(" · ")}${sectorByName.get(s)?.n>3?` 외 ${sectorByName.get(s).n-3}종목`:""}</div>
     <div class="cv short"><canvas id="sc_${i}"></canvas></div></div>`).join("");
   st.slots.forEach((s,i)=>{const z=st.D.sector_series[s];if(!z)return;
     mk("sc_"+i,{type:"line",data:{labels:z.d.map(d=>d.slice(5)),datasets:[
@@ -513,7 +599,7 @@ function renderSectors(){
   const tg=(v,t)=>`<div class="stack"><span class="${cls(v)}">${fP(v)}</span><span class="sub">${t}</span></div>`;
   $("#secTbl").innerHTML=`<tr><th class="c">순위</th><th class="l">섹터</th><th class="l">패턴진단</th><th class="l">고신뢰 변곡</th><th class="l">상대패턴</th><th>1일</th><th>3일</th><th>1주</th><th>1개월</th><th>상승확산</th></tr>`+
     S.map(s=>{const si=st.slots.indexOf(s.sector);return `<tr class="click" data-s="${esc(s.sector)}"><td class="c">${s.rank}</td>
-    <td class="l"><b>${esc(s.sector)}</b> ${si>=0?`<span class="chip c-acc">차트 ${si+1}</span>`:""}<div class="sub">${s.n}종목 · 리더 ${esc(s.leader_name)}</div></td>
+    <td class="l"><b>${esc(s.sector)}</b> ${si>=0?`<span class="chip c-acc">차트 ${si+1}</span>`:""}<div class="sub">${s.n}종목 · 리더 ${stockLink(s.leader_name,s.members?.[0]?.t)}</div></td>
     <td class="l"><div class="stack l"><b>${s.pattern}</b><span class="chip ${badgeCls(s.badge)}">${s.badge}</span><span class="sub">${s.leader}</span></div></td>
     <td class="l">${s.pivot?`<span class="up">◆ ${s.pivot}</span>`:'<span class="mut">—</span>'}</td>
     <td class="l"><div class="stack l"><b>${s.rpattern}</b><span class="sub">${s.mk==="KOSPI"?"코스피":"코스닥"} 대비</span></div></td>
@@ -521,9 +607,20 @@ function renderSectors(){
     <td><b>${s.breadth}%</b></td></tr>`}).join("");
   renderBubble();
 }
-$("#secCharts").addEventListener("click",e=>{const p=e.target.closest(".slot");if(!p)return;st.slot=+p.dataset.i;renderSectors()});
-$("#secCharts").addEventListener("keydown",e=>{if(e.key==="Enter"){const p=e.target.closest(".slot");if(p){st.slot=+p.dataset.i;renderSectors()}}});
-$("#secTbl").addEventListener("click",e=>{const r=e.target.closest("tr[data-s]");if(!r)return;st.slots[st.slot]=r.dataset.s;renderSectors();document.getElementById("secCharts").scrollIntoView({behavior:"smooth",block:"nearest"})});
+$("#secCharts").addEventListener("click",e=>{
+  const slot=e.target.closest(".slot");
+  if(!slot||e.target.closest("a"))return;
+  st.slot=+slot.dataset.i;
+  renderSectors();
+  if(e.target.closest("button"))$("#secCharts").querySelector(`[data-i="${st.slot}"] button`)?.focus();
+});
+$("#secTbl").addEventListener("click",e=>{
+  const row=e.target.closest("tr[data-s]");
+  if(!row||e.target.closest("a"))return;
+  st.slots[st.slot]=row.dataset.s;
+  renderSectors();
+  $("#secCharts").scrollIntoView({behavior:"smooth",block:"nearest"});
+});
 
 const BCLS={"강한 지속":"--up","개선형":"--ok","신규 진입":"--warn","이탈":"--faint","위험/약세":"--accent"};
 function renderBubble(){
@@ -553,7 +650,7 @@ function renderBubDetail(){
     <div class="sub">${B.from} ~ ${B.to} · 출현 ${p.x}일 · 평균 강도 ${fN(p.y,2)}% · 상승확산 ${p.size}%${sec?` · 패턴 ${sec.pattern} / ${sec.badge} · 1개월 ${fP(sec.r["20"])}`:""}</div></div>
     <button class="ib" id="bubClose">닫기</button></div>
     <div class="tw scroll-y" style="max-height:480px"><table id="bubTbl"><tr><th class="l">종목</th><th>출현일수</th><th class="c">최근 출현</th><th>출현일 평균<br>합산강도</th><th>기간 3기관<br><span class="sub">순매수 백만원</span></th><th class="l">기관별<br><span class="sub">사/연/투</span></th><th>기간 수익률</th><th>5일</th><th>당일</th><th>시총<br><span class="sub">억원</span></th></tr>
-    ${p.stocks.map(r=>`<tr><td class="l"><span class="nm">${esc(r.n)}</span>${tracked.has(r.t)?'<span class="star" title="매집 추적 중">★</span>':""}<div class="code">${r.t}</div></td>
+    ${p.stocks.map(r=>`<tr><td class="l"><span class="nm">${stockLink(r.n,r.t)}</span>${tracked.has(r.t)?'<span class="star" title="매집 추적 중">★</span>':""}<div class="code">${r.t}</div></td>
       <td><b>${r.app}일</b></td><td class="c">${r.last}</td><td class="up">${fP(r.s_avg,2,false)}</td><td class="${cls(r.flow)}">${fN(r.flow)}</td>
       <td class="l sub">${INV.map(k=>`${INV_S[k]} <span class="${cls(r.inv[k])}">${fN(r.inv[k])}</span>`).join(" ")}</td>
       <td>${pc(r.ret,1)}</td><td>${pc(r.r5)}</td><td>${pc(r.r1)}</td><td class="mut">${fN(r.cap)}</td></tr>`).join("")}</table></div>`;
@@ -569,7 +666,7 @@ function renderSim(){
   $("#simMeta").textContent=`${st.D.date} · 사모·연기금·투신 순매수 상위20 교집합`;
   if(!S.length){$("#simTbl").innerHTML='<tr><td class="empty">오늘은 세 기관이 동시에 상위20에 넣은 종목이 없습니다.</td></tr>';return}
   $("#simTbl").innerHTML=`<tr><th class="l">종목</th><th class="l">섹터</th>${INV.map(k=>`<th>${k} 순위</th><th>${k} 강도</th>`).join("")}<th>3기관 합산강도</th></tr>`+
-    S.map(r=>`<tr><td class="l"><div class="nm">${esc(r.n)}</div><span class="code">${r.t}</span></td><td class="l">${secSelect(r.t,r.n,r.sec)}</td>
+    S.map(r=>`<tr><td class="l"><div class="nm">${stockLink(r.n,r.t)}</div><span class="code">${r.t}</span></td><td class="l">${secSelect(r.t,r.n,r.sec)}</td>
     ${INV.map(k=>`<td><b>${r.inv[k].rank}위</b></td><td><div class="stack"><span class="up">${fP(r.inv[k].s,2,false)}</span><span class="sub">${fN(r.inv[k].amt)}백만원</span></div></td>`).join("")}
     <td class="sum"><div class="stack"><b class="up">${fP(r.s,2,false)}</b><span class="sub">${fN(r.amt)}백만원</span></div></td></tr>`).join("");
 }
@@ -581,7 +678,7 @@ function renderLists(){
   $("#lists").innerHTML=INV.map(k=>`<div class="tw"><div class="sh" style="padding:10px 12px;margin:0"><h3>${k} ${side==="buy"?"순매수":"순매도"} 상위${L[k].length}</h3></div>
     <div class="scroll-y" style="max-height:640px"><table id="lst_${k}"><tr><th class="c">순위</th><th class="l">종목</th><th>${side==="buy"?"순매수":"순매도"}<br><span class="sub">백만원</span></th><th>시총<br><span class="sub">억원</span></th><th>${side==="buy"?"매수":"매도"}강도</th></tr>
     ${L[k].map((r,i)=>`<tr class="${r.multi===3?(side==="buy"?"hi3":"lo3"):r.multi===2?(side==="buy"?"hi2":"lo2"):""}"><td class="c mut">${i+1}</td>
-      <td class="l"><span class="nm">${esc(r.n)}</span>${r.star?'<span class="star" title="매집 추적 중">★</span>':""}<div class="code">${r.t}${r.sec?" · "+esc(secOf(r.t,r.sec)):""}</div></td>
+      <td class="l"><span class="nm">${stockLink(r.n,r.t)}</span>${r.star?'<span class="star" title="매집 추적 중">★</span>':""}<div class="code">${r.t}${r.sec?" · "+esc(secOf(r.t,r.sec)):""}</div></td>
       <td>${fN(r.amt)}</td><td class="mut">${fN(r.cap)}</td><td class="${side==="buy"?"up":"dn"}"><b>${fN(r.s,2)}</b></td></tr>`).join("")||'<tr><td class="empty" colspan="5">데이터 없음</td></tr>'}
     </table></div></div>`).join("");
 }
@@ -590,7 +687,7 @@ function renderStreaks(){
   const S=st.D.streaks;
   const tb=(title,rows,tagc,id)=>`<div class="tw"><div class="sh" style="padding:10px 12px;margin:0"><h3>${title} 상위${rows.length}</h3></div><div class="scroll-y" style="max-height:640px"><table id="${id}">
     <tr><th class="c">순위</th><th class="l">종목</th><th class="l">연속</th><th>누적 순매수<br><span class="sub">백만원</span></th><th>시총<br><span class="sub">억원</span></th><th>매수강도</th></tr>
-    ${rows.map((r,i)=>`<tr><td class="c mut">${i+1}</td><td class="l"><span class="nm">${esc(r.n)}</span><div class="code">${r.t}</div></td>
+    ${rows.map((r,i)=>`<tr><td class="c mut">${i+1}</td><td class="l"><span class="nm">${stockLink(r.n,r.t)}</span><div class="code">${r.t}</div></td>
     <td class="l"><span class="chip ${tagc}">${r.days}일 연속</span></td><td>${fN(r.amt)}</td><td class="mut">${fN(r.cap)}</td><td class="up"><b>${fN(r.s,2)}</b></td></tr>`).join("")||'<tr><td colspan="6" class="empty">해당 종목 없음</td></tr>'}</table></div></div>`;
   $("#streaks").innerHTML=tb("3–4일 연속 · 초입",S.early,"c-warn","stk_e")+tb("5일 이상 연속 · 지속 확인",S.confirm,"c-ok","stk_c");
 }
@@ -608,7 +705,7 @@ function renderTrack(){
     (rows.map(r=>`<tr class="click${st.cmp.includes(r.t)?" sel":""}" data-t="${r.t}">
       <td class="c">${r.start}</td><td class="c">${r.last}</td><td class="c"><b>${r.elapsed}일</b></td><td class="c"><b>${r.count}회</b></td>
       <td class="c"><div class="stack" style="align-items:center"><span class="chip ${SC[r.status]||""}">${r.status}</span><span class="sub">${esc(r.note)}</span></div></td>
-      <td class="l"><span class="nm" style="text-decoration:underline dotted">${esc(r.n)}</span><div class="code">${r.t}</div></td>
+      <td class="l"><span class="nm">${stockLink(r.n,r.t)}</span><div class="code">${r.t}</div></td>
       <td class="l">${secSelect(r.t,r.n,r.sec)}</td>
       <td class="sum"><div class="stack"><b class="up">${fP(r.s_sum,2,false)}</b><span class="sub">${fN(r.f_sum)}백만원</span></div></td>
       <td>${pc(r.chg,1)}</td>
@@ -621,7 +718,7 @@ function renderTrack(){
 }
 $("#trkFilter").onclick=e=>{const b=e.target.closest("button");if(!b)return;st.trkF=b.dataset.f||null;renderTrack();applySorts()};
 $("#trkTbl").addEventListener("click",e=>{
-  if(e.target.closest("select"))return;
+  if(e.target.closest("select,a"))return;
   const r=e.target.closest("tr[data-t]");if(!r)return;const t=r.dataset.t;
   if(st.cmp.includes(t))st.cmp=st.cmp.filter(x=>x!==t);else{st.cmp.push(t);if(st.cmp.length>5)st.cmp.shift()}
   renderTrack();
@@ -629,7 +726,7 @@ $("#trkTbl").addEventListener("click",e=>{
 function renderCmp(){
   const T=st.D.tracking,pal=["--up","--down","--ok","--warn","--violet"];
   const sel=st.cmp.map(t=>T.find(r=>r.t===t)).filter(Boolean);
-  $("#cmpChips").innerHTML=sel.length?sel.map((r,i)=>`<span class="chip" style="border-color:var(${pal[i]});color:var(${pal[i]})">${esc(r.n)} ${fP(r.chg,1)}<button class="x" data-t="${r.t}" aria-label="${esc(r.n)} 비교 해제">✕</button></span>`).join(""):'<span class="sub">추적 표에서 종목을 눌러 추가하세요</span>';
+  $("#cmpChips").innerHTML=sel.length?sel.map((r,i)=>`<span class="chip" style="border-color:var(${pal[i]});color:var(${pal[i]})">${stockLink(r.n,r.t)} ${fP(r.chg,1)}<button class="x" data-t="${r.t}" aria-label="${esc(r.n)} 비교 해제">✕</button></span>`).join(""):'<span class="sub">추적 표에서 종목명 외 영역을 눌러 추가하세요</span>';
   const n=Math.max(0,...sel.map(r=>r.px.length));
   const labels=Array.from({length:n},(_,i)=>"D+"+i);
   mk("cmpPx",{type:"line",data:{labels,datasets:sel.map((r,i)=>({label:r.n,data:r.px,borderColor:css(pal[i]),borderWidth:2,pointRadius:0}))},options:baseOpts({plugins:{legend:{display:false}}})});
@@ -641,19 +738,70 @@ $("#cmpChips").onclick=e=>{const b=e.target.closest(".x");if(!b)return;st.cmp=st
 
 /* ===== 기관별 상위 → 섹터 TOP 5 ===== */
 function secAgg(rows){
-  const m={};
-  rows.forEach(r=>{const s=secOf(r.t,r.sec);if(!s)return;const o=m[s]||(m[s]={s,amt:0,names:new Set(),str:0});o.amt+=r.amt||0;o.str+=r.s||0;o.names.add(r.n)});
-  return Object.values(m).sort((a,b)=>b.amt-a.amt).slice(0,5);
+  const sectors=new Map();
+  for(const row of rows){
+    const name=secOf(row.t,row.sec);
+    if(!name)continue;
+    if(!sectors.has(name))sectors.set(name,{name,amount:0,stocks:new Map()});
+    const sector=sectors.get(name);
+    if(!sector.stocks.has(row.t))sector.stocks.set(row.t,{t:row.t,n:row.n,amount:0});
+    const amount=row.amt||0;
+    sector.amount+=amount;
+    sector.stocks.get(row.t).amount+=amount;
+  }
+  return [...sectors.values()].sort((a,b)=>b.amount-a.amount).slice(0,5);
 }
-function renderSecTop(side,L){
-  const w=side==="buy"?"순매수":"순매도",col=side==="buy"?"var(--up)":"var(--down)";
-  $("#secTopTitle").textContent=`${w} 섹터 TOP 5`;
-  const groups=[["3기관 합계",INV.flatMap(k=>L[k])]].concat(INV.map(k=>[k,L[k]]));
-  $("#secTop").innerHTML=groups.map(([title,rows])=>{
-    const top=secAgg(rows),mx=top[0]?.amt||1;
-    return `<div><div class="lbl"><b>${title}</b></div><ol>${top.map((o,i)=>`<li title="${esc([...o.names].join(", "))}"><span class="mut">${i+1}</span><span><b>${esc(o.s)}</b> <span class="sub">${o.names.size}종목</span></span><span style="color:${col}"><b>${fN(o.amt)}</b><span class="sub">백만</span></span><span class="bar"><i style="width:${Math.max(4,o.amt/mx*100)}%;background:${col}"></i></span></li>`).join("")||'<li><span></span><span class="mut">섹터가 지정된 종목 없음</span></li>'}</ol></div>`;
+
+const secTop=$("#secTop"),secTopDetail=$("#secTopDetail");
+let secTopPicks=[],secTopOpen=null;
+function closeSecTopDetail(){
+  secTopOpen?.setAttribute("aria-expanded","false");
+  secTopOpen=null;
+  secTopDetail.hidden=true;
+}
+function renderSecTop(side,lists){
+  const direction=side==="buy"?"순매수":"순매도",color=side==="buy"?"var(--up)":"var(--down)";
+  $("#secTopTitle").textContent=`${direction} 섹터 TOP 5`;
+  closeSecTopDetail();
+  secTopPicks=[];
+  const groups=[["3기관 합계",INV.flatMap(k=>lists[k])],...INV.map(k=>[k,lists[k]])];
+  secTop.innerHTML=groups.map(([group,rows])=>{
+    const top=secAgg(rows),max=top[0]?.amount||1;
+    const items=top.map((sector,i)=>{
+      const index=secTopPicks.push({group,direction,sector})-1;
+      return `<li><button type="button" class="sectop-btn" data-sector-pick="${index}" aria-controls="secTopDetail" aria-expanded="false">
+        <span class="mut">${i+1}</span><span><b>${esc(sector.name)}</b> <span class="sub">${sector.stocks.size}종목</span></span>
+        <span style="color:${color}"><b>${fN(sector.amount)}</b><span class="sub">백만</span></span>
+        <span class="bar" aria-hidden="true"><i style="width:${Math.max(4,sector.amount/max*100)}%;background:${color}"></i></span>
+      </button></li>`;
+    }).join("");
+    return `<div><div class="lbl"><b>${group}</b></div><ol>${items||'<li class="mut">섹터가 지정된 종목 없음</li>'}</ol></div>`;
   }).join("");
 }
+secTop.addEventListener("click",e=>{
+  const button=e.target.closest(".sectop-btn");
+  if(!button)return;
+  const wasOpen=button===secTopOpen;
+  closeSecTopDetail();
+  if(wasOpen)return;
+  const {group,direction,sector}=secTopPicks[+button.dataset.sectorPick];
+  const title=$("#secTopDetailTitle");
+  const stocks=[...sector.stocks.values()].sort((a,b)=>b.amount-a.amount||a.n.localeCompare(b.n,"ko"));
+  title.textContent=`${group} · ${sector.name} ${stocks.length}종목`;
+  $("#secTopStocks").innerHTML=`<thead><tr><th scope="col" class="l">종목</th><th scope="col" class="l">종목코드</th><th scope="col">${direction}대금 (백만원)</th></tr></thead><tbody>`+
+    stocks.map(r=>`<tr><td class="l"><span class="nm">${stockLink(r.n,r.t)}</span></td><td class="l code">${esc(r.t)}</td><td>${fN(r.amount)}</td></tr>`).join("")+"</tbody>";
+  secTopOpen=button;
+  button.setAttribute("aria-expanded","true");
+  secTopDetail.hidden=false;
+  title.focus({preventScroll:true});
+  if(title.getBoundingClientRect().bottom>window.innerHeight)secTopDetail.scrollIntoView({block:"start"});
+});
+$("#secTopClose").addEventListener("click",()=>{
+  const button=secTopOpen;
+  closeSecTopDetail();
+  button?.focus();
+});
+
 
 /* ===== 감지 성과 검증 ===== */
 function renderBT(){
@@ -664,7 +812,7 @@ function renderBT(){
   $("#btSum").innerHTML=`<tr><th class="l">보유 기간</th><th>건수</th><th>평균</th><th>중앙값</th><th>상승 확률</th><th>시장 대비 초과</th><th>시장보다 나은 확률</th><th>최고</th><th>최저</th></tr>`+
     (H.map(h=>{const x=B.h[h];return `<tr><td class="l"><b>${h}거래일 후</b></td><td>${x.n}</td><td>${pc(x.avg)}</td><td>${pc(x.med)}</td><td><b>${x.win}%</b></td><td>${pc(x.ex)}</td><td>${x.ex_win}%</td><td>${pc(x.best,1)}</td><td>${pc(x.worst,1)}</td></tr>`}).join("")||'<tr><td colspan="9" class="empty">아직 보유기간을 채운 감지 사례가 없습니다. 데이터가 쌓이면 나타납니다.</td></tr>');
   $("#btRecent").innerHTML=`<tr><th class="c">감지일</th><th class="l">종목</th>${(st.D.backtest.h&&Object.keys(B.h).length?Object.keys(B.h):["5","10","20"]).map(h=>`<th>${h}일 후</th>`).join("")}<th>기준일까지</th></tr>`+
-    B.recent.map(r=>`<tr><td class="c">${r.d}</td><td class="l"><span class="nm">${esc(r.n)}</span><div class="code">${r.t}</div></td>${(Object.keys(B.h).length?Object.keys(B.h):["5","10","20"]).map(h=>`<td>${r[h]==null?'<span class="mut">대기</span>':pc(r[h],1)}</td>`).join("")}<td>${pc(r.now,1)}</td></tr>`).join("");
+    B.recent.map(r=>`<tr><td class="c">${r.d}</td><td class="l"><span class="nm">${stockLink(r.n,r.t)}</span><div class="code">${r.t}</div></td>${(Object.keys(B.h).length?Object.keys(B.h):["5","10","20"]).map(h=>`<td>${r[h]==null?'<span class="mut">대기</span>':pc(r[h],1)}</td>`).join("")}<td>${pc(r.now,1)}</td></tr>`).join("");
 }
 
 

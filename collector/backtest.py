@@ -289,7 +289,7 @@ def main():
                        "exits": {k: {kk: r2(vv) for kk, vv in v.items()} for k, v in exit_rules(r["_picks"], P, use_open, key).items()},
                        "fixed": {"ret": r["best"]["ret"], "win": r["best"]["win"], "hold": r["best_h"]},
                        "weekday": {k: {"ex": r2(v["ex"]), "n": v["n"]} for k, v in weekday_effect(r["_series"]).items()},
-                       "recent": [{"d": d, "names": [P["names"].get(t, t) for t in tks[:5]]}
+                       "recent": [{"d": d, "stocks": [{"t": t, "n": P["names"].get(t, t)} for t in tks[:5]]}
                                   for d, tks in sorted(r["_picks"].items())[-5:]]})
     for r in results:
         r.pop("_series"), r.pop("_picks")
