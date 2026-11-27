@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 
 import config as C
+from sector_rotation import sector_rotation
 
 INV = C.INVESTORS
 INV_KEYS = INV + ["기관"]
@@ -525,14 +526,15 @@ def build_many(targets):
     P = Panel(days)
     targets = [t for t in targets if t in P.dates]
     primary, members_all, tag = load_sector_map(P.name)
+    daily = {d["date"]: d for d in days}
     top_cache = {}
     snaps = run_tracking_all(P, targets, top_cache)
     for t in targets:
         P.cap_last = P.cap.loc[t].dropna()
-        yield t, _build_one(P, t, primary, members_all, tag, top_cache, snaps[t])
+        yield t, _build_one(P, t, primary, members_all, tag, top_cache, snaps[t], daily[t])
 
 
-def _build_one(P, t, primary, members_all, tag, top_cache, snap):
+def _build_one(P, t, primary, members_all, tag, top_cache, snap, day):
     upto = P.dates.index(t)
     tops, _ = top_lists(P, t)
     for d in P.dates[max(0, upto - max(C.BUBBLE_WINDOWS) + 1): upto + 1]:
@@ -588,6 +590,7 @@ def _build_one(P, t, primary, members_all, tag, top_cache, snap):
         "backtest": backtest,
         "sectors": sectors,
         "sector_series": sec_series,
+        "sector_rotation": sector_rotation(day, primary),
         "bubble": bubble,
         "sector_names": sorted(members_all.keys()),
         "n_days_stored": len(raw_dates()),
