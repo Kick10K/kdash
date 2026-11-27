@@ -110,6 +110,38 @@ def top_lists(P: Panel, t: str):
     return res, sets
 
 
+def simultaneous_flows(P: Panel, t: str, primary: dict) -> dict:
+    """선택 기간에 두 기관 이상이 순매수한 종목과 기관별 강도 순위."""
+    result = {}
+    end = P.dates.index(t) + 1
+    cap = P.cap.loc[t]
+    cap = cap[P.close.loc[t].notna() & cap.gt(0)]
+    for size in (1, 5, 20):
+        if end < size:
+            continue
+        dates = P.dates[end - size:end]
+        amounts = {k: P.flow[k].loc[dates, cap.index].sum().round(1) for k in INV}
+        covered = [
+            k for k in INV
+            if P.flow[k].loc[dates].ne(0).any(axis=1).all()
+        ]
+        ranks = {
+            k: {ticker: i for i, ticker in enumerate(
+                (amounts[k] / cap)[amounts[k] >= C.MIN_AMOUNT]
+                .sort_values(ascending=False).index, 1)}
+            for k in INV
+        }
+        counts = sum(amounts[k].gt(0).astype(int) for k in covered) if covered else cap * 0
+        rows = [
+            {"t": ticker, "n": P.name.get(ticker, ticker), "sec": primary.get(ticker),
+             "cap": float(cap[ticker]),
+             "flows": [[r2(amounts[k][ticker], 1), ranks[k].get(ticker)] for k in INV]}
+            for ticker in counts.index[counts >= 2]
+        ]
+        result[str(size)] = {"from": dates[0], "available": covered, "rows": rows}
+    return result
+
+
 def stock_row(P, t, tk, amt, st):
     return {"t": tk, "n": P.name.get(tk, tk), "amt": r2(amt, 0), "cap": r2(P.cap_last.get(tk), 0),
             "s": r2(st), "m": P.market.get(tk)}
@@ -635,6 +667,7 @@ def _build_one(P, t, primary, members_all, tag, top_cache, snap, rotations, clos
         "market": market_block(P, t),
         "funds": funds_block(t),
         "simul": sim,
+        "simul_periods": simultaneous_flows(P, t, primary),
         "lists": lists,
         "price_sparklines": price_sparklines(close, t, lists),
         "streaks": streaks(P, t),
