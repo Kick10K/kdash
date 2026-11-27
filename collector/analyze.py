@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import csv
+from datetime import date, timedelta
 import gzip
 import json
 import math
@@ -15,7 +16,7 @@ import numpy as np
 import pandas as pd
 
 import config as C
-from sector_rotation import WINDOWS, rotation_windows, sector_rotation
+from sector_rotation import WINDOWS, rotation_stock_snapshot, rotation_windows, sector_rotation
 
 INV = C.INVESTORS
 INV_KEYS = INV + ["기관"]
@@ -239,6 +240,25 @@ def diagnose(r3, r5, r20, breadth, breadth_prev, above_ma):
 
 def lead_tag(x):
     return "주도" if x >= C.LEAD_EXCESS else ("약세" if x <= -C.LEAD_EXCESS else "동행")
+
+
+def price_sparklines(close: pd.DataFrame, t: str, lists: dict) -> dict:
+    """상위 수급 종목에 대해 기준일 이전 365일 종가를 작은 차트용으로 요약한다."""
+    tickers = {r["t"] for groups in lists.values() for rows in groups.values() for r in rows}
+    start = (date.fromisoformat(t) - timedelta(days=365)).isoformat()
+    history = close.loc[start:t]
+    result = {}
+    for ticker in sorted(tickers & set(history.columns)):
+        prices = history[ticker].dropna()
+        if len(prices) < 2:
+            continue
+        floor, ceiling = prices.min(), prices.max()
+        indices = np.linspace(0, len(prices) - 1, min(len(prices), 48), dtype=int)
+        points = prices.iloc[indices]
+        levels = ((ceiling - points) / (ceiling - floor) * 100).round().astype(int).tolist() if ceiling > floor else [50] * len(points)
+        result[ticker] = {"from": prices.index[0], "to": prices.index[-1], "n": len(prices),
+                          "first": float(prices.iloc[0]), "last": float(prices.iloc[-1]), "y": levels}
+    return result
 
 
 def sector_card_members(P: Panel, t: str, sectors: list, members_all: dict) -> dict:
@@ -541,6 +561,15 @@ def build_many(targets):
     use = [d for d in all_dates[max(0, first - C.ANALYSIS_LOOKBACK + 1):] if d <= targets[-1]]
     days = [json.loads(gzip.decompress((C.RAW_DIR / f"{d}.json.gz").read_bytes()).decode("utf-8")) for d in use]
     P = Panel(days)
+    price_start = (date.fromisoformat(targets[0]) - timedelta(days=365)).isoformat()
+    extra = [d for d in all_dates if price_start <= d < use[0]]
+    close = P.close
+    if extra:
+        prior = {}
+        for d in extra:
+            day = json.loads(gzip.decompress((C.RAW_DIR / f"{d}.json.gz").read_bytes()))
+            prior[d] = {ticker: stock["c"] for ticker, stock in day["stocks"].items()}
+        close = pd.concat([pd.DataFrame(prior).T, close])
     targets = [t for t in targets if t in P.dates]
     primary, members_all, tag = load_sector_map(P.name)
     daily_rotation = {d["date"]: sector_rotation(d, primary) for d in days}
@@ -550,11 +579,13 @@ def build_many(targets):
         P.cap_last = P.cap.loc[t].dropna()
         upto = P.dates.index(t) + 1
         period = P.dates[max(0, upto - max(WINDOWS)):upto]
-        yield t, _build_one(P, t, primary, members_all, tag, top_cache, snaps[t],
-                           rotation_windows(period, daily_rotation))
+        data = _build_one(P, t, primary, members_all, tag, top_cache, snaps[t],
+                          rotation_windows(period, daily_rotation), close)
+        data["rotation_stocks"] = rotation_stock_snapshot(days[upto - 1], primary)
+        yield t, data
 
 
-def _build_one(P, t, primary, members_all, tag, top_cache, snap, rotations):
+def _build_one(P, t, primary, members_all, tag, top_cache, snap, rotations, close):
     upto = P.dates.index(t)
     tops, _ = top_lists(P, t)
     for d in P.dates[max(0, upto - max(C.BUBBLE_WINDOWS) + 1): upto + 1]:
@@ -605,6 +636,7 @@ def _build_one(P, t, primary, members_all, tag, top_cache, snap, rotations):
         "funds": funds_block(t),
         "simul": sim,
         "lists": lists,
+        "price_sparklines": price_sparklines(close, t, lists),
         "streaks": streaks(P, t),
         "tracking": tracking,
         "backtest": backtest,
@@ -618,9 +650,21 @@ def _build_one(P, t, primary, members_all, tag, top_cache, snap, rotations):
     }
 
 
+def write_rotation_stocks(t: str, rows: dict):
+    folder = C.OUT_DIR / "rotation-stocks"
+    folder.mkdir(parents=True, exist_ok=True)
+    js = json.dumps(rows, ensure_ascii=False, separators=(",", ":"))
+    (folder / f"{t}.js").write_text(
+        f"window.KD_ROTATION_STOCKS=window.KD_ROTATION_STOCKS||{{}};"
+        f"window.KD_ROTATION_STOCKS['{t}']={js};", encoding="utf-8")
+
+
 def write_output(t: str, data: dict):
     C.OUT_DIR.mkdir(parents=True, exist_ok=True)
-    js = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    if "rotation_stocks" in data:
+        write_rotation_stocks(t, data["rotation_stocks"])
+    js = json.dumps({key: value for key, value in data.items() if key != "rotation_stocks"},
+                    ensure_ascii=False, separators=(",", ":"))
     # file:// 로 열어도 동작하도록 JS 로 감싼 형태로 저장
     (C.OUT_DIR / f"{t}.js").write_text(f"window.KD=window.KD||{{}};window.KD['{t}']={js};", encoding="utf-8")
     dates = sorted(p.stem for p in C.OUT_DIR.glob("????-??-??.js"))

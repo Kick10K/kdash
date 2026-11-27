@@ -15,7 +15,7 @@ import requests
 from config import INVESTORS, INST_TOTAL
 
 MARKETS = (("KOSPI", "KS"), ("KOSDAQ", "KQ"))
-RAW_VERSION = 1   # 이 숫자를 올리면 예전에 받은 날짜를 다시 받습니다
+RAW_VERSION = 2   # 이 숫자를 올리면 예전에 받은 날짜를 다시 받습니다
 UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126 Safari/537.36"}
 
 
@@ -25,6 +25,35 @@ def _ymd(d: str) -> str:
 
 def _sleep():
     time.sleep(0.6)  # KRX 서버 차단 방지
+
+
+def fetch_external_flows(date: str, stocks: dict) -> dict:
+    """외국인 합계(외국인+기타외국인)와 개인의 종목별 순매수대금 (백만원)."""
+    from pykrx import stock
+
+    d = _ymd(date)
+    source = {}
+    for investor in ("외국인", "기타외국인", "개인"):
+        df = stock.get_market_net_purchases_of_equities(d, d, "ALL", investor)
+        _sleep()
+        if df is None or df.empty or "순매수거래대금" not in df:
+            raise ValueError(f"{date} {investor} 수급 응답이 비어 있습니다.")
+        amounts = df["순매수거래대금"].to_dict()
+        if investor != "기타외국인":
+            covered = {stocks[t]["m"] for t in amounts.keys() & stocks.keys()}
+            if covered != {"KS", "KQ"}:
+                raise ValueError(f"{date} {investor} 코스피·코스닥 수급 범위가 불완전합니다.")
+        source[investor] = amounts
+
+    result = {}
+    for ticker in stocks:
+        foreign = source["외국인"].get(ticker, 0) + source["기타외국인"].get(ticker, 0)
+        retail = source["개인"].get(ticker, 0)
+        amounts = {key: round(value / 1e6, 1) for key, value in
+                   (("외국인", foreign), ("개인", retail)) if value}
+        if amounts:
+            result[ticker] = amounts
+    return result
 
 
 def fetch_day(date: str) -> dict | None:
@@ -91,6 +120,9 @@ def fetch_day(date: str) -> dict | None:
                 v = round(float(r[col]) / 1e6, 1)  # 백만원
                 if v:
                     flows.setdefault(t, {})[key] = v
+
+    for ticker, amounts in fetch_external_flows(date, stocks).items():
+        flows.setdefault(ticker, {}).update(amounts)
 
     index = {}
     start = (dt.date.fromisoformat(date) - dt.timedelta(days=14)).strftime("%Y%m%d")
