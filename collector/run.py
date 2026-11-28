@@ -8,6 +8,7 @@
   python collector/run.py --debug-funds   # 증시자금 원본 응답 확인
   python collector/run.py --funds-only    # 증시자금만 다시 받고 재계산
   python collector/run.py --etf-only      # 업종 ETF 추세만 다시 계산
+  python collector/run.py --us-only       # 미국 ETF MMT만 갱신
 """
 import argparse
 import datetime as dt
@@ -112,11 +113,18 @@ def main():
     ap.add_argument("--force", action="store_true", help="이미 받은 날짜도 다시 수집")
     ap.add_argument("--funds-only", action="store_true", help="증시자금만 다시 받고 전체 재계산 (KRX 로그인 불필요)")
     ap.add_argument("--etf-only", action="store_true", help="업종 ETF 추세만 다시 계산")
+    ap.add_argument("--us-only", action="store_true", help="미국 업종 ETF MMT만 갱신")
     ap.add_argument("--no-notify", action="store_true", help="텔레그램 알림 끄기")
     a = ap.parse_args()
 
     if a.debug_funds:
         update_funds(today_kst().isoformat(), 10, debug=True)
+        return
+
+    if a.us_only:
+        from us_mmt import main as update_us_mmt
+
+        update_us_mmt()
         return
 
     if a.etf_only:
@@ -164,6 +172,14 @@ def main():
             update_market_flow_trends(published, todo)
         except Exception as e:
             print("[시장 투자자 수급] 수집 실패:", e)
+
+    if not (a.sample or a.rebuild or a.funds_only) and (C.ROOT / "work" / "us-mmt").exists():
+        try:
+            from us_mmt import main as update_us_mmt
+
+            update_us_mmt()
+        except Exception as e:
+            print("[미국 MMT] 수집 실패:", e)
 
     if not (a.sample or a.rebuild or a.funds_only or a.no_notify):
         try:

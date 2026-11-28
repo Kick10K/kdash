@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>미국 업종 ETF · 기관 수급 레이더</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="market-nav.css">
+<link rel="stylesheet" href="us.css">
+<script src="us.js" defer></script>
+</head>
+<body>
+<header class="market-header">
+  <div class="wrap header-inner">
+    <nav class="market-switch" aria-label="국가 시장">
+      <a href="index.html">한국</a><a href="us.html" aria-current="page">미국</a>
+    </nav>
+    <b>기관 수급 레이더</b>
+  </div>
+</header>
+<main class="wrap">
+  <div class="heading">
+    <div>
+      <h1>미국 업종 ETF</h1>
+      <p id="snapshot-date" class="muted" role="status">미국 장 마감 데이터를 불러오는 중입니다.</p>
+    </div>
+    <div class="controls">
+      <div class="seg" id="level" role="group" aria-label="업종 분류">
+        <button type="button" data-value="sector" aria-pressed="true">대분류</button>
+        <button type="button" data-value="industry" aria-pressed="false">중분류</button>
+      </div>
+      <div class="seg" id="status" role="group" aria-label="MMT 필터">
+        <button type="button" data-value="all" aria-pressed="true">전체</button>
+        <button type="button" data-value="pass" aria-pressed="false">충족만</button>
+      </div>
+    </div>
+  </div>
+
+  <section class="panel passes" aria-labelledby="passing-title">
+    <div class="section-heading">
+      <h2 id="passing-title">MMT 충족 · ETF 기준</h2>
+      <span class="muted" id="passing-count"></span>
+    </div>
+    <div id="passing-funds"></div>
+  </section>
+
+  <div class="screen">
+    <section class="panel" aria-labelledby="list-title">
+      <div class="section-heading">
+        <h2 id="list-title">대분류 ETF</h2>
+        <span class="muted" id="list-count"></span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">업종 · ETF</th><th scope="col">MMT</th><th scope="col">ETF 상대강도</th></tr></thead>
+          <tbody id="fund-rows"></tbody>
+        </table>
+      </div>
+      <p id="empty-list" class="muted" hidden>이 필터에 해당하는 ETF가 없습니다.</p>
+    </section>
+
+    <section class="panel detail" id="detail" aria-labelledby="detail-title" hidden>
+      <div class="section-heading">
+        <div><h2 id="detail-title" tabindex="-1"></h2><p id="detail-meta" class="muted"></p></div>
+        <button class="close" id="close-chart" type="button">닫기</button>
+      </div>
+      <div id="chart-block" hidden>
+        <div class="legend">
+          <span><i class="up"></i><i class="down"></i>일봉</span>
+          <span><i class="ma50"></i>50일선</span>
+          <span><i class="ma150"></i>150일선</span>
+          <span><i class="ma200"></i>200일선</span>
+        </div>
+        <picture>
+          <source id="mobile-chart" media="(max-width:550px)" width="638" height="456">
+          <img id="fund-chart" width="1305" height="543" alt="">
+        </picture>
+      </div>
+      <p id="chart-empty" class="muted" hidden>차트와 판정에 필요한 일봉이 부족합니다.</p>
+      <ol id="checks"></ol>
+    </section>
+  </div>
+
+  <details class="panel methodology">
+    <summary>분류와 MMT 판정 기준</summary>
+    <p>대분류는 S&amp;P 500의 GICS 11개 섹터입니다. 중분류는 State Street 업종 ETF 중 대표 상품이 있는 업종을 포함합니다. 대분류와 중분류는 각 ETF의 일봉으로 판정합니다.</p>
+    <p>미국 정규장 일봉의 주식분할 보정 가격(USD)으로 50·150·200거래일 단순이동평균을 계산합니다. 한 달 상승 여부는 기준일 200일선과 20거래일 전 200일선을 비교합니다. 52주 고점과 저점은 기준일 포함 최근 252거래일의 일중 고가·저가입니다.</p>
+    <p>ETF 상대강도는 이 화면의 고정 ETF 목록 전체에서 최근 252거래일 가격수익률이 몇 백분위인지 나타냅니다. 원형의 IBD 상대강도 등급을 대신한 값입니다. 판정에 필요한 가격이나 비교 대상 일봉이 부족하면 최종 점수를 보류합니다.</p>
+    <p>데이터 기준일은 미국 동부시간입니다. Market History의 일봉은 미국 거래일이 지난 뒤 약 48시간 후 게시됩니다.</p>
+    <p class="source-links"><a href="https://getmarkethistory.com/docs/guides/historical-stock-market-data/" target="_blank" rel="noopener noreferrer">일봉 출처 · Market History</a> <a href="https://www.ssga.com/us/en/individual/capabilities/equities/sector-investing/gics-sector-and-industry-map" target="_blank" rel="noopener noreferrer">업종 분류 · State Street</a> <a href="https://www.mheducation.com/highered/mhp/product/trade-like-stock-market-wizard-how-achieve-super-performance-stocks-any-market.html" target="_blank" rel="noopener noreferrer">Trend Template · Mark Minervini</a></p>
+  </details>
+</main>
+</body>
+</html>

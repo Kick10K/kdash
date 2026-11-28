@@ -1,0 +1,59 @@
+:root{--bg:#f3f5f8;--panel:#fff;--panel2:#f7f9fc;--line:#dfe4ec;--fg:#18202c;--muted:#5f6b7c;--accent:#1d4f86;--accent-soft:#e3edf8;--ok:#22604c;--ok-soft:#e4f4eb;--risk:#902e44;--risk-soft:#fbe7ec}
+@media (prefers-color-scheme:dark){:root{--bg:#0f141b;--panel:#161d27;--panel2:#1b2430;--line:#2a3544;--fg:#e6ebf2;--muted:#9aa6b8;--accent:#8eb7e6;--accent-soft:#1d2d42;--ok:#90dbb5;--ok-soft:#1d3a31;--risk:#ff95aa;--risk-soft:#431f2a;color-scheme:dark}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 "IBM Plex Sans KR",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+a{color:var(--accent);text-underline-offset:2px}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(23px,4vw,32px);letter-spacing:-.035em}
+h2{font-size:16px}
+.wrap{width:min(100%,1440px);padding-inline:16px;margin-inline:auto}
+.market-header{border-bottom:1px solid var(--line);background:var(--panel);position:sticky;top:0;z-index:2}
+.header-inner{min-height:61px;display:flex;align-items:center;gap:12px}
+main{padding-block:24px 36px}
+.muted{color:var(--muted);font-size:12px}
+.heading,.section-heading{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:6px 12px}
+.heading{margin-bottom:14px}
+.controls{display:flex;flex-wrap:wrap;gap:8px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{background:var(--panel);border:0;padding:6px 10px;font-weight:600;white-space:nowrap}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--panel)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0}
+.section-heading{margin-bottom:10px}
+.passes{margin-bottom:12px}
+.pass-list{display:flex;flex-wrap:wrap;gap:6px}
+.fund-link{color:inherit;background:none;border:0;padding:0;text-align:left}
+.fund-link:hover .fund-name,.fund-link[aria-pressed="true"] .fund-name{color:var(--accent);text-decoration:underline;text-underline-offset:2px}
+.pass-list .fund-link{padding:6px 9px;border:1px solid var(--line);border-radius:7px;background:var(--panel2)}
+.ticker{color:var(--muted);font-size:12px;font-weight:600}
+.screen{display:grid;gap:12px;align-items:start}
+.screen:has(.detail:not([hidden])){grid-template-columns:minmax(310px,2fr) minmax(0,3fr)}
+@media(max-width:850px){.screen:has(.detail:not([hidden])){grid-template-columns:minmax(0,1fr)}}
+.table-wrap{border:1px solid var(--line);border-radius:8px;overflow:hidden}
+table{width:100%;border-collapse:collapse;text-align:right;font-size:13px}
+th,td{padding:7px 9px;border-bottom:1px solid var(--line)}
+th{background:var(--panel2);font-size:12px;color:var(--muted)}
+th:first-child,td:first-child{text-align:left}
+tr:last-child td{border-bottom:0}
+td:nth-child(2),td:nth-child(3){white-space:nowrap}
+.badge{display:inline-block;padding:2px 7px;border-radius:999px;background:var(--panel2);font-size:11px;font-weight:700;color:var(--muted)}
+.badge.good{background:var(--ok-soft);color:var(--ok)}
+.badge.bad{background:var(--risk-soft);color:var(--risk)}
+#empty-list{margin-top:10px}
+.detail{scroll-margin-top:72px}
+.close{border:1px solid var(--line);border-radius:7px;background:var(--panel);padding:4px 9px}
+.legend{display:flex;flex-wrap:wrap;gap:5px 12px;margin:4px 0 6px;font-size:12px;color:var(--muted)}
+.legend i{display:inline-block;width:10px;height:3px;vertical-align:middle;margin-right:4px}
+.up{background:#17836c}.down{background:#c34758}.ma50{background:#17559d}.ma150{background:#a55e00}.ma200{background:#7439a1}
+#fund-chart{display:block;width:100%;height:auto;border-radius:6px;border:1px solid var(--line);background:white}
+#checks{margin:10px 0 0;padding-left:22px}
+#checks li{padding-block:4px;border-bottom:1px solid var(--line)}
+#checks li:last-child{border-bottom:0}
+.check-row{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 8px}
+.methodology{margin-top:12px;color:var(--muted);font-size:13px}
+.methodology summary{font-weight:700;cursor:pointer;color:var(--fg)}
+.methodology p{margin-top:8px}
+.source-links{display:flex;flex-wrap:wrap;gap:6px 14px}
+@media(max-width:480px){.wrap{padding-inline:11px}.panel{padding:10px}th,td{padding:6px 5px}.seg button{padding:5px 8px}}

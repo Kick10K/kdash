@@ -19,6 +19,8 @@ docs/           대시보드 (index.html + data/*.js)
 
 ### Mac에서 실행
 
+미국 탭은 업종 ETF MMT를 별도 화면에 표시합니다. 새 복사본에서는 `bash run_daily.sh --us-only`를 한 번 실행해 로컬에 2년치 일봉을 받으면, 이후 일반 일일 수집 시 미국 탭도 함께 갱신됩니다. Market History의 일봉 게시 시점이 기준이며 무료 이력 요청 간 간격 때문에 초기 수집에는 시간이 걸립니다.
+
 계정과 옵션은 `settings.sh`에 저장합니다. 아래 실행 파일들은 이 설정을 자동으로 읽으므로
 수집 전에 직접 `source settings.sh`를 실행할 필요는 없습니다.
 
@@ -40,6 +42,7 @@ bash open_dashboard.sh             # 브라우저에서 대시보드 열기
 추가 명령:
 
 ```zsh
+bash run_daily.sh --us-only         # 미국 ETF MMT만 갱신
 bash run_daily.sh --backfill 70     # 과거 70영업일 수집
 bash run_daily.sh --rebuild         # 저장된 원천 데이터로 다시 계산
 bash run_daily.sh --sample --no-notify  # 가상 데이터로 화면 시험
