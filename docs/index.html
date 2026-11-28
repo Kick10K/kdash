@@ -58,6 +58,7 @@ section.sec{padding-top:28px;scroll-margin-top:70px}
 h3{margin:0;font-size:15px;letter-spacing:-.01em}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px;min-width:0}
 .grid{display:grid;gap:12px}
+#marketFlowCharts[hidden]{display:none}
 .g4{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
 .g3{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
 .g2{grid-template-columns:repeat(auto-fit,minmax(340px,1fr))}
@@ -127,6 +128,12 @@ details.crit summary{cursor:pointer;font-weight:600}
 #kosdaqSectorTrends{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
 .etf-trend-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}
 .etf-trend-card{min-width:0;padding:9px;border:1px solid var(--line);border-radius:8px;background:var(--panel2)}
+.index-trend-card{position:relative}
+.index-trend-card:has(.index-trend-open:hover),.index-trend-card:has(.index-trend-open[aria-expanded="true"]){border-color:var(--accent)}
+.index-trend-open{padding:0;border:0;background:none;cursor:pointer;text-align:left;font-weight:700;text-decoration:underline;text-decoration-color:var(--accent);text-underline-offset:2px}
+.index-trend-open::after{position:absolute;inset:0;content:""}
+.index-trend-link{position:relative;z-index:1}
+#kosdaqIndexDetail{margin-top:10px;scroll-margin-top:125px}
 .etf-trend-top{display:flex;flex-wrap:wrap;gap:4px 8px;justify-content:space-between;align-items:center}
 .etf-trend-name{margin:3px 0;overflow-wrap:anywhere}
 .etf-trend-card dl{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:6px 0 0;font-size:11px}
@@ -235,6 +242,30 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
       </div>
       <div class="cv tall"><canvas id="tvChart"></canvas></div>
     </div>
+    <section class="panel" id="marketFlowTrends" aria-labelledby="marketFlowTitle" style="margin-top:12px">
+      <div class="sh">
+        <div><h3 id="marketFlowTitle">외국인·기관 수급 추이</h3><div class="sub" id="marketFlowMeta" aria-live="polite"></div></div>
+        <div class="chips">
+          <div class="seg" id="marketFlowMarket" role="group" aria-label="수급 추이 시장">
+            <button type="button" class="on" data-value="both" aria-pressed="true">양시장 합산</button>
+            <button type="button" data-value="KS" aria-pressed="false">코스피</button>
+            <button type="button" data-value="KQ" aria-pressed="false">코스닥</button>
+          </div>
+          <div class="seg" id="marketFlowMode" role="group" aria-label="수급 추이 금액 구분">
+            <button type="button" class="on" data-value="net" aria-pressed="true">순매수</button>
+            <button type="button" data-value="gross" aria-pressed="false">매수·매도</button>
+          </div>
+        </div>
+      </div>
+      <div class="grid g2" id="marketFlowCharts" hidden>
+        <div><h3>외국인</h3><div class="cv tall"><canvas id="foreignFlowChart" role="img" aria-label="외국인 거래대금 일별 추이"></canvas></div></div>
+        <div><h3>기관 전체</h3><div class="cv tall"><canvas id="institutionFlowChart" role="img" aria-label="기관 전체 거래대금 일별 추이"></canvas></div></div>
+      </div>
+      <details class="crit">
+        <summary>집계 기준</summary>
+        <p>한국거래소의 코스피·코스닥 주식 거래대금입니다. 외국인은 외국인과 기타외국인의 합계이며, 기관 전체는 한국거래소 기관합계를 사용합니다. 순매수대금은 매수대금에서 매도대금을 뺀 값이며, 음수이면 순매도입니다. 5일 평균은 기준 거래일을 포함한 최근 5거래일의 단순 평균입니다.</p>
+      </details>
+    </section>
     <div class="panel" style="margin-top:12px">
       <div class="sh" style="margin-bottom:8px"><h3>증시자금 추이 <span class="sub">(조원)</span></h3>
         <div class="seg" id="fundRange"><button data-n="0">전체</button><button data-n="250">1년</button><button data-n="125" class="on">6개월</button><button data-n="62">3개월</button></div>
@@ -259,9 +290,16 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
       <section id="kosdaqSectorTrends" aria-labelledby="kosdaqSectorTrendTitle" hidden>
         <div class="sh">
           <h3 id="kosdaqSectorTrendTitle">코스닥150 업종지수</h3>
-          <span class="meta">한국거래소 · 종가 및 이동평균(포인트)</span>
+          <span class="meta">업종을 눌러 차트 보기 · 종가 및 이동평균(포인트)</span>
         </div>
         <div class="etf-trend-grid" id="kosdaqSectorTrendCards"></div>
+        <section class="panel" id="kosdaqIndexDetail" aria-labelledby="kosdaqIndexTitle" hidden>
+          <div class="sh">
+            <div><h3 id="kosdaqIndexTitle" tabindex="-1"></h3><div class="sub" id="kosdaqIndexMeta"></div></div>
+            <button class="ib" id="kosdaqIndexClose" type="button">닫기</button>
+          </div>
+          <div class="cv tall"><canvas id="kosdaqIndexChart" role="img" aria-label="일별 업종지수와 5·20·60거래일 이동평균 추이"></canvas></div>
+        </section>
       </section>
       <details class="crit">
         <summary>대상과 판정 기준</summary>
@@ -514,7 +552,7 @@ function render(){
   $("#gen").textContent=`생성 ${D.generated} · 저장 ${D.n_days_stored}거래일`;
   const dateHash=D.date===st.dates[st.dates.length-1]?"":"#d"+D.date.replace(/-/g,"");
   history.replaceState(null,"",location.pathname+location.search+dateHash);
-  renderMarket();renderEtfTrends();renderSectors();renderSectorRotation();renderSim();renderLists();renderStreaks();renderTrack();renderBT();renderOv();applySorts();
+  renderMarket();renderMarketFlowTrends();renderEtfTrends();renderSectors();renderSectorRotation();renderSim();renderLists();renderStreaks();renderTrack();renderBT();renderOv();applySorts();
 }
 
 function mk(id,cfg){if(charts[id])charts[id].destroy();const c=document.getElementById(id);if(!c||!window.Chart)return;charts[id]=new Chart(c,cfg)}
@@ -531,11 +569,29 @@ const etfTrendMarket=$("#etfTrendMarket");
 const etfTrendStates={
   up:["정배열","c-up"], mixed:["혼조","c-warn"], down:["역배열","etf-reverse"],
 };
-let etfTrendGroup="KS",etfTrendLoad=null;
+const kosdaqIndexEtfs={"2216":"261060","2217":"261070"};
+const kosdaqIndexCards=$("#kosdaqSectorTrendCards");
+const kosdaqIndexDetail=$("#kosdaqIndexDetail");
+let etfTrendGroup="KS",etfTrendLoad=null,kosdaqIndexCode=null;
+kosdaqIndexCards.addEventListener("click",event=>{
+  const button=event.target.closest("[data-index-code]");
+  if(!button)return;
+  kosdaqIndexCode=button.dataset.indexCode;
+  renderKosdaqIndexChart();
+  $("#kosdaqIndexTitle").focus({preventScroll:true});
+  kosdaqIndexDetail.scrollIntoView({block:"start"});
+});
+$("#kosdaqIndexClose").onclick=()=>{
+  const button=kosdaqIndexCards.querySelector('[aria-expanded="true"]');
+  kosdaqIndexCode=null;
+  renderKosdaqIndexChart();
+  button?.focus();
+};
 etfTrendMarket.addEventListener("click",event=>{
   const button=event.target.closest("button[data-value]");
   if(!button)return;
   etfTrendGroup=button.dataset.value;
+  if(etfTrendGroup!=="KQ")kosdaqIndexCode=null;
   for(const item of etfTrendMarket.querySelectorAll("button")){
     item.classList.toggle("on",item===button);
     item.setAttribute("aria-pressed",String(item===button));
@@ -575,18 +631,133 @@ function renderEtfTrends(){
   meta.textContent=st.date+" 장 마감 · 한국거래소 · 종가 및 이동평균(원)";
   cards.innerHTML=data.groups[etfTrendGroup].map(item=>etfTrendCard(item,rows[item.code],data.windows)).join("");
   if(showIndices){
-    $("#kosdaqSectorTrendCards").innerHTML=data.indices
-      .map(item=>etfTrendCard(item,rows[item.code],data.windows)).join("");
+    kosdaqIndexCards.innerHTML=data.indices.map(item=>{
+      const etf=data.groups.KQ.find(fund=>fund.code===kosdaqIndexEtfs[item.code]);
+      return etfTrendCard(item,rows[item.code],data.windows,etf);
+    }).join("");
+    renderKosdaqIndexChart();
   }
 }
-function etfTrendCard({code,sector,name},row,windows){
+function etfTrendCard({code,sector,name},row,windows,etf){
   const [label,tone]=etfTrendStates[row?.status]||["자료 부족",""];
-  return `<article class="etf-trend-card">
-    <div class="etf-trend-top"><b>${esc(sector)}</b><span class="chip ${tone}">${label}</span></div>
-    ${name?`<div class="sub etf-trend-name">${stockLink(name,code)}</div>`:""}
+  const title=name?`<b>${esc(sector)}</b>`:
+    `<button type="button" class="index-trend-open" data-index-code="${esc(code)}" aria-controls="kosdaqIndexDetail" aria-expanded="false">${esc(sector)}</button>`;
+  const link=name?stockLink(name,code):etf?stockLink(etf.name,etf.code):"";
+  return `<article class="etf-trend-card${name?"":" index-trend-card"}">
+    <div class="etf-trend-top">${title}<span class="chip ${tone}">${label}</span></div>
+    ${link?`<div class="sub etf-trend-name"><span class="index-trend-link">${link}</span></div>`:""}
     <div><b>${fN(row?.close,name?0:2)}</b> <span class="sub">${pc(row?.change)}</span></div>
     <dl>${windows.map((days,i)=>`<div><dt>${days}일선</dt><dd>${fN(row?.ma[i],name?1:2)}</dd></div>`).join("")}</dl>
   </article>`;
+}
+
+function renderKosdaqIndexChart(){
+  const code=kosdaqIndexCode;
+  const data=window.KD_ETF_TRENDS;
+  const index=data.indices.find(item=>item.code===code);
+  for(const button of kosdaqIndexCards.querySelectorAll("[data-index-code]")){
+    button.setAttribute("aria-expanded",String(button.dataset.indexCode===code));
+  }
+  kosdaqIndexDetail.hidden=!index;
+  if(!index)return;
+  const end=st.dates.indexOf(st.date)+1;
+  const dates=st.dates.slice(Math.max(0,end-60),end);
+  const rows=dates.map(date=>data.days[date]?.[code]);
+  $("#kosdaqIndexTitle").textContent=`코스닥150 ${index.sector} 지수`;
+  $("#kosdaqIndexMeta").textContent=`${dates[0]} ~ ${st.date} · ${dates.length}거래일 · 포인트`;
+  const series=(label,values,color,width)=>({label,data:values,borderColor:css(color),borderWidth:width,pointRadius:0});
+  const colors=["--up","--warn","--violet"];
+  trendChart("kosdaqIndexChart",dates,[
+    series("지수 종가",rows.map(row=>row?.close??null),"--fg",2),
+    ...data.windows.map((days,i)=>series(`${days}일선`,rows.map(row=>row?.ma[i]??null),colors[i],1.4)),
+  ],"포인트");
+}
+function trendChart(id,dates,datasets,unit,beginAtZero=false){
+  const options=baseOpts({plugins:{
+    legend:{display:true,labels:{color:css("--muted"),boxWidth:12,boxHeight:3,font:{size:11}}},
+    tooltip:{callbacks:{label:item=>`${item.dataset.label} ${fN(item.parsed.y,2)} ${unit}`}},
+  }});
+  options.scales.x.ticks.callback=function(value){return this.getLabelForValue(value).slice(5)};
+  options.scales.y.beginAtZero=beginAtZero;
+  mk(id,{type:"line",data:{labels:dates,datasets},options});
+}
+
+/* ===== 시장 투자자 수급 ===== */
+const marketFlowFilters={marketFlowMarket:"both",marketFlowMode:"net"};
+let marketFlowLoad=null;
+for(const id of Object.keys(marketFlowFilters)){
+  const group=$("#"+id);
+  group.addEventListener("click",event=>{
+    const button=event.target.closest("button[data-value]");
+    if(!button)return;
+    marketFlowFilters[id]=button.dataset.value;
+    for(const item of group.querySelectorAll("button")){
+      item.classList.toggle("on",item===button);
+      item.setAttribute("aria-pressed",String(item===button));
+    }
+    renderMarketFlowTrends();
+  });
+}
+function renderMarketFlowTrends(){
+  const meta=$("#marketFlowMeta"),panel=$("#marketFlowCharts");
+  if(st.src!=="data/"){
+    meta.textContent="샘플 모드에서는 실제 수급을 표시하지 않습니다.";
+    return;
+  }
+  const data=window.KD_MARKET_FLOWS;
+  if(!data){
+    meta.textContent="한국거래소 수급 자료를 불러오는 중입니다.";
+    if(!marketFlowLoad){
+      marketFlowLoad=loadScript(st.src+"market-flow-trends.js").then(()=>{
+        if(!window.KD_MARKET_FLOWS)throw new Error("Market flow data missing");
+        renderMarketFlowTrends();
+      }).catch(()=>{
+        marketFlowLoad=null;
+        meta.textContent="시장 수급 자료를 불러오지 못했습니다.";
+      });
+    }
+    return;
+  }
+  const {marketFlowMarket:market,marketFlowMode:mode}=marketFlowFilters;
+  const markets=market==="both"?["KS","KQ"]:[market];
+  const dates=st.D.market.tv.d;
+  const sourceDates=[...new Set([...dates,...st.dates.filter(date=>date<=st.date)])].sort();
+  const positions=new Map(sourceDates.map((date,i)=>[date,i]));
+  const marketLabel={both:"코스피·코스닥 합산",KS:"코스피",KQ:"코스닥"}[market];
+  panel.hidden=!dates.some(date=>data[date]);
+  if(panel.hidden){
+    meta.textContent="선택한 기간의 시장 수급 자료가 없습니다.";
+    return;
+  }
+  meta.textContent=`${marketLabel} · ${dates[0]} ~ ${st.date} · 한국거래소 · 조원`;
+  for(const investor of ["foreign","institution"]){
+    const history=sourceDates.map(date=>{
+      const pairs=markets.map(code=>data[date]?.[code]?.[investor]);
+      if(pairs.some(pair=>!pair))return null;
+      const [buy,sell]=pairs.reduce(([b,s],pair)=>[b+pair[0],s+pair[1]],[0,0]);
+      return {buy:buy/1e12,sell:sell/1e12,net:(buy-sell)/1e12};
+    });
+    const flowSeries=(key,label,color,lineColor)=>{
+      const daily=history.map(row=>row?.[key]??null);
+      const values=dates.map(date=>daily[positions.get(date)]);
+      const average=dates.map(date=>{
+        const j=positions.get(date);
+        const window=daily.slice(Math.max(0,j-4),j+1);
+        return window.length===5&&window.every(Number.isFinite)?
+          window.reduce((sum,value)=>sum+value,0)/5:null;
+      });
+      const backgroundColor=key==="net"?values.map(v=>css(v<0?"--down":"--up")+"70"):css(color)+"55";
+      return [
+        {type:"bar",label:`일별 ${label}`,data:values,backgroundColor,order:2},
+        {label:`5일 평균 ${label}`,data:average,borderColor:css(lineColor),borderWidth:1.8,pointRadius:0,order:1},
+      ];
+    };
+    const datasets=mode==="net"?flowSeries("net","순매수대금","--up","--violet"):[
+      ...flowSeries("buy","매수대금","--up","--up"),
+      ...flowSeries("sell","매도대금","--down","--down"),
+    ];
+    trendChart(investor+"FlowChart",dates,datasets,"조원",true);
+  }
 }
 
 /* ===== 시장 ===== */

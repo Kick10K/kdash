@@ -157,6 +157,13 @@ def main():
 
     if todo and not (a.sample or a.rebuild or a.funds_only):
         update_etfs(todo)
+        try:
+            from market_flow_trends import update_market_flow_trends
+
+            published = sorted(p.stem for p in C.OUT_DIR.glob("????-??-??.js"))
+            update_market_flow_trends(published, todo)
+        except Exception as e:
+            print("[시장 투자자 수급] 수집 실패:", e)
 
     if not (a.sample or a.rebuild or a.funds_only or a.no_notify):
         try:
