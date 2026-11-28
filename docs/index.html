@@ -471,7 +471,7 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
   </section>
 </main>
 
-<script src="stock-link.js"></script>
+<script src="stock-link.js?v=2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script>
 (function(){
@@ -675,10 +675,17 @@ function renderKosdaqIndexChart(){
 function trendChart(id,dates,datasets,unit,beginAtZero=false){
   const options=baseOpts({plugins:{
     legend:{display:true,labels:{color:css("--muted"),boxWidth:12,boxHeight:3,font:{size:11}}},
-    tooltip:{callbacks:{label:item=>`${item.dataset.label} ${fN(item.parsed.y,2)} ${unit}`}},
+    tooltip:{callbacks:{label:item=>`${item.dataset.label} ${fN(item.parsed.y,2)} ${item.dataset.yAxisID==="index"?"포인트":unit}`}},
   }});
   options.scales.x.ticks.callback=function(value){return this.getLabelForValue(value).slice(5)};
   options.scales.y.beginAtZero=beginAtZero;
+  if(datasets.some(dataset=>dataset.yAxisID==="index")){
+    options.scales.index={
+      type:"linear",axis:"y",position:"right",grid:{drawOnChartArea:false},
+      title:{display:true,text:"지수 (pt)",color:css("--muted"),font:{size:10}},
+      ticks:{color:css("--muted"),maxTicksLimit:6,font:{size:10},callback:value=>fN(value)},
+    };
+  }
   mk(id,{type:"line",data:{labels:dates,datasets},options});
 }
 
@@ -724,12 +731,14 @@ function renderMarketFlowTrends(){
   const sourceDates=[...new Set([...dates,...st.dates.filter(date=>date<=st.date)])].sort();
   const positions=new Map(sourceDates.map((date,i)=>[date,i]));
   const marketLabel={both:"코스피·코스닥 합산",KS:"코스피",KQ:"코스닥"}[market];
+  const indexValues=dates.map(date=>data[date]?.[market]?.indexClose??null);
+  const showIndex=market!=="both"&&indexValues.some(Number.isFinite);
   panel.hidden=!dates.some(date=>data[date]);
   if(panel.hidden){
     meta.textContent="선택한 기간의 시장 수급 자료가 없습니다.";
     return;
   }
-  meta.textContent=`${marketLabel} · ${dates[0]} ~ ${st.date} · 한국거래소 · 조원`;
+  meta.textContent=`${marketLabel} · ${dates[0]} ~ ${st.date} · 한국거래소 · 조원`+(showIndex?" · 우측 축 지수 포인트":"");
   for(const investor of ["foreign","institution"]){
     const history=sourceDates.map(date=>{
       const pairs=markets.map(code=>data[date]?.[code]?.[investor]);
@@ -756,6 +765,13 @@ function renderMarketFlowTrends(){
       ...flowSeries("buy","매수대금","--up","--up"),
       ...flowSeries("sell","매도대금","--down","--down"),
     ];
+    if(showIndex){
+      const gray=css("--faint");
+      datasets.push({
+        label:`${marketLabel} 지수`,data:indexValues,yAxisID:"index",borderColor:gray,
+        backgroundColor:gray,borderDash:[3,4],borderWidth:1.7,pointRadius:0,order:0,
+      });
+    }
     trendChart(investor+"FlowChart",dates,datasets,"조원",true);
   }
 }
@@ -772,7 +788,7 @@ function renderMarket(){
     card("원/달러",fx?fN(fx.c,2):"–",fx?`전일 대비 ${pc(fx.r)} · ${fx.d}`:"환율 수집 안 됨")+
     `<div class="panel"><div class="lbl">거래대금</div><div class="big">${fN(tv.total,2)}조원</div><div class="sub">코스피 ${fN(tv.kospi,2)}조 · 코스닥 ${fN(tv.kosdaq,2)}조 · 전일 대비 ${pc(tv.chg)}</div></div>`;
   $("#idxTbl").innerHTML=`<tr><th class="l">지수</th><th>1일</th><th>3일</th><th>1주</th><th>1개월</th></tr>`+
-    ["KOSPI","KOSDAQ"].map(k=>`<tr><td class="l"><b>${k==="KOSPI"?"코스피":"코스닥"}</b></td><td>${pc(ix[k].r1)}</td><td>${pc(ix[k].r3)}</td><td>${pc(ix[k].r5)}</td><td>${pc(ix[k].r20)}</td></tr>`).join("");
+    ["KOSPI","KOSDAQ"].map(k=>`<tr><td class="l"><b>${indexLink(k==="KOSPI"?"코스피":"코스닥",k)}</b></td><td>${pc(ix[k].r1)}</td><td>${pc(ix[k].r3)}</td><td>${pc(ix[k].r5)}</td><td>${pc(ix[k].r20)}</td></tr>`).join("");
   // 위험도
   if(F){
     const lv=F.risk.level,c=lv==="위험"?"c-risk":lv==="주의"?"c-warn":"c-ok";
