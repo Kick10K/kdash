@@ -1,6 +1,6 @@
 """수급 전략 백테스트
 
-  python collector/backtest.py            → docs/backtest.html 에서 결과 확인
+  python collector/backtest.py            → docs/data/backtest.js 생성
 
 질문 두 가지에 답합니다.
   1) 어떤 수급 신호가 나온 날 사는 게 좋은가  (신호별 성과 비교)
@@ -300,7 +300,7 @@ def main():
            "generated": pd.Timestamp.now(tz="Asia/Seoul").strftime("%Y-%m-%d %H:%M")}
     C.OUT_DIR.mkdir(parents=True, exist_ok=True)
     (C.OUT_DIR / "backtest.js").write_text("window.KD_BT=" + json.dumps(out, ensure_ascii=False) + ";", encoding="utf-8")
-    print("저장:", C.OUT_DIR / "backtest.js", "→ docs/backtest.html 에서 확인")
+    print("저장:", C.OUT_DIR / "backtest.js")
 
 
 if __name__ == "__main__":
