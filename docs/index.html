@@ -175,6 +175,20 @@ button.rotation-label b{text-decoration:underline;text-decoration-color:var(--ac
 span.rotation-label{cursor:default}
 .rotation-detail{margin-top:12px;scroll-margin-top:130px}
 .rotation-link{background:none;border:0;padding:0;cursor:pointer;text-align:left;text-decoration:underline;text-decoration-color:var(--accent);text-underline-offset:2px}
+#activeEtf{margin-bottom:18px}
+#activeEtf th{cursor:default}
+#activeEtfTable[hidden]+.grip{display:none}
+#activeEtfFund{max-width:100%}
+.active-etf-controls{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;margin-bottom:9px}
+.active-etf-days{display:flex;justify-content:flex-end;gap:7px;font-size:12px}
+#activeEtf .sparkline{width:64px;height:17px}
+@media(max-width:500px){
+  #activeEtf{padding:10px}
+  #activeEtf th,#activeEtf td{padding-inline:4px}
+  #activeEtf td:first-child{white-space:normal;overflow-wrap:anywhere;min-width:72px}
+  #activeEtf td:nth-child(2) .chip{font-size:10px;padding-inline:4px}
+  .active-etf-days{gap:3px;font-size:11px}
+}
 .sparkline{display:inline-block;width:90px;height:26px;vertical-align:middle}
 .rotation details .tw{margin-top:6px}
 .rotation th{cursor:default}
@@ -394,6 +408,34 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
 
   <!-- ================= 수급 ================= -->
   <section class="sec" id="flow">
+    <section class="panel" id="activeEtf" aria-labelledby="activeEtfTitle">
+      <div class="sh"><h2 id="activeEtfTitle">액티브 ETF 편입 변화</h2><span class="meta" id="activeEtfMeta" role="status"></span></div>
+      <div class="active-etf-controls">
+        <select class="ib" id="activeEtfFund" aria-label="액티브 ETF 선택" disabled></select>
+        <div class="seg" id="activeEtfPeriod" role="group" aria-label="ETF 편입 변화 기간">
+          <button type="button" data-value="1" class="on" aria-pressed="true">1일</button>
+          <button type="button" data-value="5" aria-pressed="false">5일</button>
+          <button type="button" data-value="20" aria-pressed="false">20일</button>
+        </div>
+        <select class="ib" id="activeEtfType" aria-label="ETF 편입 변화 유형">
+          <option value="all">전체 변화</option><option value="add">신규 편입</option><option value="drop">제외</option>
+          <option value="increase">수량 확대</option><option value="decrease">수량 축소</option>
+          <option value="unchanged">변동 후 동일</option>
+        </select>
+      </div>
+      <div class="tw scroll-y" id="activeEtfTable" hidden><table>
+        <thead><tr><th scope="col" class="l">종목</th><th scope="col" class="l">기간 결과</th>
+          <th scope="col">편입 수량(주)</th><th scope="col">증감일·추이</th></tr></thead>
+        <tbody id="activeEtfRows"></tbody>
+      </table></div>
+      <div class="sub" id="activeEtfEmpty" hidden></div>
+      <details class="crit">
+        <summary>계산 기준</summary>
+        <p>운용사 또는 한국거래소의 ETF 납입자산구성내역(PDF)에서 국내 상장 주식의 1설정단위당 수량을 확인합니다. 각 기간은 표에 표시된 같은 출처의 자료로 계산합니다. 1일은 직전 거래일, 5일과 20일은 각각 5거래일과 20거래일 전의 수량을 기준일 수량과 비교합니다. 증감일은 하루 전보다 수량이 늘거나 줄어든 날의 수입니다.</p>
+        <p>비교 시작일에 없고 기준일에 있으면 신규 편입, 반대이면 제외입니다. 중간에 수량이 바뀌었다가 비교 시작일과 같아졌으면 ‘변동 후 동일’로 표시합니다. 수량이 바뀐 날이 많은 종목을 먼저 표시합니다.</p>
+        <p>수량은 ETF 설정 바스켓 기준입니다. 운용사의 실제 체결은 별도 자료가 필요하며, 액면분할이나 설정단위 변경도 주식 수량에 영향을 줄 수 있습니다.</p>
+      </details>
+    </section>
     <div class="sh"><h2 id="simTitle">당일 3기관 동시수급</h2><span class="meta" id="simMeta" aria-live="polite"></span></div>
     <div class="sim-controls">
       <label>기관 조합
@@ -476,6 +518,7 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
 </main>
 
 <script src="stock-link.js?v=2"></script>
+<script src="active-etf-view.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script>
 (function(){
@@ -499,6 +542,7 @@ const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim
 /* ---------- data loading ---------- */
 const dataVersion=Date.now();
 function loadScript(src){return new Promise((ok,no)=>{const s=document.createElement("script");s.src=src+(src.includes("?")?"&":"?")+"v="+dataVersion;s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
+const renderActiveEtf=createActiveEtfView({loadScript,stockLink,fN,esc});
 $("#latest").onclick=()=>{const url=new URL(location.href);url.hash="";url.searchParams.set("refresh",Date.now());location.replace(url.href)};
 async function init(){
   try{await loadScript("data/dates.js")}catch(e){}
@@ -556,7 +600,7 @@ function render(){
   $("#gen").textContent=`생성 ${D.generated} · 저장 ${D.n_days_stored}거래일`;
   const dateHash=D.date===st.dates[st.dates.length-1]?"":"#d"+D.date.replace(/-/g,"");
   history.replaceState(null,"",location.pathname+location.search+dateHash);
-  renderMarket();renderMarketFlowTrends();renderEtfTrends();renderSectors();renderSectorRotation();renderSim();renderLists();renderStreaks();renderTrack();renderBT();renderOv();applySorts();
+  renderMarket();renderMarketFlowTrends();renderEtfTrends();renderSectors();renderSectorRotation();renderActiveEtf(st.date,st.dates,st.src);renderSim();renderLists();renderStreaks();renderTrack();renderBT();renderOv();applySorts();
 }
 
 function mk(id,cfg){if(charts[id])charts[id].destroy();const c=document.getElementById(id);if(!c||!window.Chart)return;charts[id]=new Chart(c,cfg)}
