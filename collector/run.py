@@ -7,6 +7,7 @@
   python collector/run.py --sample        # 가상 데이터로 대시보드 시험
   python collector/run.py --debug-funds   # 증시자금 원본 응답 확인
   python collector/run.py --funds-only    # 증시자금만 다시 받고 재계산
+  python collector/run.py --etf-only      # 업종 ETF 추세만 다시 계산
 """
 import argparse
 import datetime as dt
@@ -80,6 +81,18 @@ def update_funds(end: str, days_back=400, debug=False):
     print(f"[증시자금] {len(df)}일 저장 (최근 {df.index.max()})")
 
 
+def update_etfs(refresh=None):
+    from etf_trends import update_etf_trends
+
+    published = sorted(p.stem for p in C.OUT_DIR.glob("????-??-??.js"))
+    try:
+        update_etf_trends(published, published[-5:] if refresh is None else refresh)
+    except Exception as e:
+        print("[업종 ETF] 수집 실패:", e)
+        return False
+    return True
+
+
 def business_days_back(end: dt.date, n: int):
     d, out = end, []
     while len(out) < n:
@@ -98,11 +111,17 @@ def main():
     ap.add_argument("--debug-funds", action="store_true")
     ap.add_argument("--force", action="store_true", help="이미 받은 날짜도 다시 수집")
     ap.add_argument("--funds-only", action="store_true", help="증시자금만 다시 받고 전체 재계산 (KRX 로그인 불필요)")
+    ap.add_argument("--etf-only", action="store_true", help="업종 ETF 추세만 다시 계산")
     ap.add_argument("--no-notify", action="store_true", help="텔레그램 알림 끄기")
     a = ap.parse_args()
 
     if a.debug_funds:
         update_funds(today_kst().isoformat(), 10, debug=True)
+        return
+
+    if a.etf_only:
+        if not update_etfs():
+            sys.exit(1)
         return
 
     if a.sample:
@@ -135,6 +154,9 @@ def main():
             write_output(d, data)
             print(f"[계산] {d} 완료")
         print(f"[계산] {len(todo)}일 · {time.time() - t0:.0f}초")
+
+    if todo and not (a.sample or a.rebuild or a.funds_only):
+        update_etfs(todo)
 
     if not (a.sample or a.rebuild or a.funds_only or a.no_notify):
         try:

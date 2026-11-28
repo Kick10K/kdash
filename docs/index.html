@@ -123,6 +123,22 @@ tr.sel td{outline:0;background:var(--accent-soft)}
 details.crit{margin-top:10px;font-size:12.5px;color:var(--muted)}
 details.crit summary{cursor:pointer;font-weight:600}
 .risk{font-weight:700;padding:3px 10px;border-radius:999px}
+#etfTrends{margin-top:12px}
+.etf-trend-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}
+.etf-trend-card{min-width:0;padding:9px;border:1px solid var(--line);border-radius:8px;background:var(--panel2)}
+.etf-trend-top{display:flex;flex-wrap:wrap;gap:4px 8px;justify-content:space-between;align-items:center}
+.etf-trend-name{margin:3px 0;overflow-wrap:anywhere}
+.etf-trend-card dl{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:6px 0 0;font-size:11px}
+.etf-trend-card dt{color:var(--muted)}
+.etf-trend-card dd{margin:0;white-space:nowrap}
+.etf-reverse{color:var(--down);background:var(--down-soft);border-color:transparent}
+@media(max-width:470px){
+  .etf-trend-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .etf-trend-card{padding:7px}
+  .etf-trend-card dl{font-size:10px;gap:2px}
+  .etf-trend-top .chip{padding-inline:5px}
+}
+@media(max-width:340px){.etf-trend-grid{grid-template-columns:1fr}}
 .rotation{margin-top:16px}
 .rotation-controls,.sim-controls{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
 .sector-card{width:100%;text-align:left;cursor:pointer}
@@ -190,6 +206,22 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
   <section class="sec" id="market">
     <div class="sh"><h2>시장 · 증시자금</h2><span class="meta" id="mktMeta"></span></div>
     <div class="grid g4" id="mktCards"></div>
+    <section class="panel" id="etfTrends" aria-labelledby="etfTrendTitle">
+      <div class="sh">
+        <div><h3 id="etfTrendTitle">업종 ETF 추세</h3><div class="sub" id="etfTrendMeta" aria-live="polite"></div></div>
+        <div class="seg" id="etfTrendMarket" role="group" aria-label="업종 ETF 시장">
+          <button type="button" class="on" data-value="KS" aria-pressed="true">코스피</button>
+          <button type="button" data-value="KQ" aria-pressed="false">코스닥</button>
+          <button type="button" data-value="KR" aria-pressed="false">국내 테마·업종</button>
+        </div>
+      </div>
+      <div class="etf-trend-grid" id="etfTrendCards"></div>
+      <details class="crit">
+        <summary>대상 ETF와 판정 기준</summary>
+        <p>코스피와 코스닥에는 각각 코스피200·코스닥150을 추종하는 기준 ETF와 해당 지수의 일부 업종을 추종하는 ETF를 표시합니다. 국내 테마·업종에는 두 시장에 걸칠 수 있는 반도체, 자동차, 로봇, 2차전지, 방산, 화장품 ETF를 표시합니다.</p>
+        <p>한국거래소의 ETF 장 마감 종가를 기준일 포함 5·20·60거래일 동안 각각 단순 평균합니다. 5일선 &gt; 20일선 &gt; 60일선이면 정배열, 5일선 &lt; 20일선 &lt; 60일선이면 역배열, 나머지는 혼조입니다. 기준일까지 종가가 충분하지 않으면 자료 부족으로 표시합니다. 등락률은 전 거래일 종가 대비입니다.</p>
+      </details>
+    </section>
     <div class="grid g2" style="margin-top:12px">
       <div class="panel">
         <div class="sh" style="margin-bottom:6px"><h3>지수 등락률</h3></div>
@@ -474,7 +506,7 @@ function render(){
   $("#gen").textContent=`생성 ${D.generated} · 저장 ${D.n_days_stored}거래일`;
   const dateHash=D.date===st.dates[st.dates.length-1]?"":"#d"+D.date.replace(/-/g,"");
   history.replaceState(null,"",location.pathname+location.search+dateHash);
-  renderMarket();renderSectors();renderSectorRotation();renderSim();renderLists();renderStreaks();renderTrack();renderBT();renderOv();applySorts();
+  renderMarket();renderEtfTrends();renderSectors();renderSectorRotation();renderSim();renderLists();renderStreaks();renderTrack();renderBT();renderOv();applySorts();
 }
 
 function mk(id,cfg){if(charts[id])charts[id].destroy();const c=document.getElementById(id);if(!c||!window.Chart)return;charts[id]=new Chart(c,cfg)}
@@ -484,6 +516,61 @@ function baseOpts(extra){
     plugins:{legend:{display:false},tooltip:{}},
     scales:{x:{grid:{display:false},ticks:{color:t,maxTicksLimit:6,maxRotation:0,font:{size:10}}},
             y:{grid:{color:g},ticks:{color:t,font:{size:10}}}}},extra||{});
+}
+
+/* ===== 업종 ETF ===== */
+const etfTrendMarket=$("#etfTrendMarket");
+const etfTrendStates={
+  up:["정배열","c-up"], mixed:["혼조","c-warn"], down:["역배열","etf-reverse"],
+};
+let etfTrendGroup="KS",etfTrendLoad=null;
+etfTrendMarket.addEventListener("click",event=>{
+  const button=event.target.closest("button[data-value]");
+  if(!button)return;
+  etfTrendGroup=button.dataset.value;
+  for(const item of etfTrendMarket.querySelectorAll("button")){
+    item.classList.toggle("on",item===button);
+    item.setAttribute("aria-pressed",String(item===button));
+  }
+  renderEtfTrends();
+});
+function renderEtfTrends(){
+  const meta=$("#etfTrendMeta"),cards=$("#etfTrendCards");
+  if(st.src!=="data/"){
+    meta.textContent="샘플 모드에서는 ETF 실측 데이터를 표시하지 않습니다.";
+    return;
+  }
+  const data=window.KD_ETF_TRENDS;
+  if(!data){
+    meta.textContent="업종 ETF 종가를 불러오는 중입니다.";
+    if(!etfTrendLoad){
+      etfTrendLoad=loadScript(st.src+"etf-trends.js").then(()=>{
+        if(!window.KD_ETF_TRENDS)throw new Error("ETF data missing");
+        renderEtfTrends();
+      }).catch(()=>{
+        etfTrendLoad=null;
+        meta.textContent="업종 ETF 추세 자료를 불러오지 못했습니다.";
+      });
+    }
+    return;
+  }
+  const rows=data.days[st.date];
+  if(!rows||!Object.keys(rows).length){
+    cards.replaceChildren();
+    meta.textContent=st.date+" 기준 업종 ETF 종가가 아직 없습니다.";
+    return;
+  }
+  meta.textContent=st.date+" 장 마감 · 한국거래소 · 종가 및 이동평균(원)";
+  cards.innerHTML=data.groups[etfTrendGroup].map(({code,sector,name})=>{
+    const row=rows[code];
+    const [label,tone]=etfTrendStates[row?.status]||["자료 부족",""];
+    return `<article class="etf-trend-card">
+      <div class="etf-trend-top"><b>${esc(sector)}</b><span class="chip ${tone}">${label}</span></div>
+      <div class="sub etf-trend-name">${stockLink(name,code)}</div>
+      <div><b>${fN(row?.close)}</b> <span class="sub">${pc(row?.change)}</span></div>
+      <dl>${data.windows.map((days,i)=>`<div><dt>${days}일선</dt><dd>${fN(row?.ma[i],1)}</dd></div>`).join("")}</dl>
+    </article>`;
+  }).join("");
 }
 
 /* ===== 시장 ===== */
