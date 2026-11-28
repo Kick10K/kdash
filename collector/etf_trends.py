@@ -1,4 +1,4 @@
-"""KRX 국내 ETF 종가로 대시보드 기준일별 이동평균을 계산한다."""
+"""KRX 국내 ETF와 업종지수의 기준일별 이동평균을 계산한다."""
 from __future__ import annotations
 
 import datetime as dt
@@ -36,14 +36,21 @@ ETF_GROUPS = {
         ("228790", "화장품", "TIGER 화장품"),
     ),
 }
+KOSDAQ_SECTOR_INDICES = {
+    "2216": "정보기술",
+    "2217": "헬스케어",
+    "2212": "소재",
+    "2213": "산업재",
+    "2214": "필수소비재",
+    "2215": "자유소비재",
+    "2218": "커뮤니케이션서비스",
+}
 WINDOWS = (5, 20, 60)
 OUTPUT_PREFIX = "window.KD_ETF_TRENDS="
 
 
-def _closes(code: str, start: str, end: str) -> pd.Series:
-    from pykrx import stock
-
-    prices = stock.get_etf_ohlcv_by_date(start, end, code)
+def _closes(fetch, code: str, start: str, end: str) -> pd.Series:
+    prices = fetch(start, end, code)
     if prices.empty or "종가" not in prices:
         raise ValueError(f"{code} 종가 응답 없음")
     closes = pd.to_numeric(prices["종가"], errors="coerce")
@@ -65,7 +72,7 @@ def _measurements(closes: pd.Series, dates: list[str]) -> dict:
             short, medium, long = averages
             status = "up" if short > medium > long else "down" if short < medium < long else "mixed"
         values[date] = {
-            "close": int(close),
+            "close": round(float(close), 2),
             "change": round(float(change[date]), 2) if pd.notna(change[date]) else None,
             "ma": [round(float(v), 2) if pd.notna(v) else None for v in averages],
             "status": status,
@@ -76,14 +83,18 @@ def _measurements(closes: pd.Series, dates: list[str]) -> dict:
 def update_etf_trends(dates: list[str], refresh: list[str]) -> None:
     if not dates:
         return
+    from pykrx import stock
+
     output = C.OUT_DIR / "etf-trends.js"
     groups = {group: [{"code": code, "sector": sector, "name": name}
                       for code, sector, name in funds] for group, funds in ETF_GROUPS.items()}
+    indices = [{"code": code, "sector": sector} for code, sector in KOSDAQ_SECTOR_INDICES.items()]
     saved = {}
     if output.exists():
         try:
             previous = json.loads(output.read_text(encoding="utf-8").removeprefix(OUTPUT_PREFIX).rstrip(";\n"))
-            if previous.get("groups") == groups and previous.get("windows") == list(WINDOWS):
+            if (previous.get("groups") == groups and previous.get("indices") == indices
+                    and previous.get("windows") == list(WINDOWS)):
                 saved = {day: rows for day, rows in previous["days"].items() if day in dates}
         except (ValueError, KeyError, AttributeError):
             pass
@@ -95,20 +106,21 @@ def update_etf_trends(dates: list[str], refresh: list[str]) -> None:
     start = (dt.date.fromisoformat(targets[0]) - dt.timedelta(days=120)).strftime("%Y%m%d")
     end = targets[-1].replace("-", "")
     rows = {date: {} for date in targets}
-    calendar = None
-    for funds in ETF_GROUPS.values():
-        for code, _, _ in funds:
-            closes = _closes(code, start, end)
-            if calendar is None:
-                if pd.isna(closes.get(targets[-1])):
-                    raise ValueError(f"{targets[-1]} KRX ETF 종가 미확정")
-                calendar = sorted(set(closes.index).union(targets))
+    benchmark = _closes(stock.get_etf_ohlcv_by_date, ETF_GROUPS["KS"][0][0], start, end)
+    if pd.isna(benchmark.get(targets[-1])):
+        raise ValueError(f"{targets[-1]} KRX ETF 종가 미확정")
+    calendar = sorted(set(benchmark.index).union(targets))
+    etfs = [code for funds in ETF_GROUPS.values() for code, _, _ in funds]
+    for fetch, codes in ((stock.get_etf_ohlcv_by_date, etfs),
+                         (stock.get_index_ohlcv, KOSDAQ_SECTOR_INDICES)):
+        for code in codes:
+            closes = benchmark if code == etfs[0] else _closes(fetch, code, start, end)
             for date, values in _measurements(closes.reindex(calendar), targets).items():
                 rows[date][code] = values
             if code not in rows[targets[-1]]:
                 raise ValueError(f"{targets[-1]} {code} 종가 없음")
     saved.update(rows)
-    data = {"windows": WINDOWS, "groups": groups, "days": dict(sorted(saved.items()))}
+    data = {"windows": WINDOWS, "groups": groups, "indices": indices, "days": dict(sorted(saved.items()))}
     js = OUTPUT_PREFIX + json.dumps(data, ensure_ascii=False, separators=(",", ":")) + ";\n"
     with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=output.parent, delete=False) as handle:
         handle.write(js)
