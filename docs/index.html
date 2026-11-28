@@ -182,12 +182,24 @@ span.rotation-label{cursor:default}
 .active-etf-controls{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;margin-bottom:9px}
 .active-etf-days{display:flex;justify-content:flex-end;gap:7px;font-size:12px}
 #activeEtf .sparkline{width:64px;height:17px}
+@media (max-width:680px), (hover:none) and (pointer:coarse){
+  /* Keep the list in the page scroll even after a drag in desktop mode. */
+  #activeEtfTable{max-height:none!important}
+  #activeEtfTable+.grip{display:none}
+}
 @media(max-width:500px){
   #activeEtf{padding:10px}
   #activeEtf th,#activeEtf td{padding-inline:4px}
+  #activeEtf td{padding-block:5px}
   #activeEtf td:first-child{white-space:normal;overflow-wrap:anywhere;min-width:72px}
   #activeEtf td:nth-child(2) .chip{font-size:10px;padding-inline:4px}
   .active-etf-days{gap:3px;font-size:11px}
+}
+@media(max-width:360px){
+  #activeEtf th,#activeEtf td{padding-inline:3px;white-space:normal}
+  #activeEtf td:first-child{min-width:55px}
+  #activeEtf td:nth-child(2) .chip{display:inline-block;text-align:center}
+  #activeEtf .sparkline{width:50px}
 }
 .sparkline{display:inline-block;width:90px;height:26px;vertical-align:middle}
 .rotation details .tw{margin-top:6px}
