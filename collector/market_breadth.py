@@ -10,6 +10,7 @@ import config as C
 WINDOW = 20
 MARKETS = ("KS", "KQ")
 EXCLUDED_NAMES = (*C.EXCLUDE_NAME_WORDS, "기업인수목적")
+PREFIX = "window.KD_MARKET_BREADTH="
 
 
 def market_breadth(days):
@@ -38,7 +39,13 @@ def market_breadth(days):
     return breadth
 
 
-def update_market_breadth():
+def sector_breadth_counts(sectors):
+    # The stored percentage is rounded to a whole number and there are at most 12 representative stocks.
+    return {row["sector"]: [round(row["breadth"] * row["n"] / 100), row["n"]]
+            for row in sectors if row["n"] and row["breadth"] is not None}
+
+
+def update_market_breadth(updated_sectors=None):
     paths = sorted(C.RAW_DIR.glob("????-??-??.json.gz"))
 
     def read_days():
@@ -47,10 +54,17 @@ def update_market_breadth():
                 yield json.load(handle)
 
     rows = market_breadth(read_days())
-    payload = json.dumps({"window": WINDOW, "days": rows}, separators=(",", ":"))
     output = C.OUT_DIR / "market-breadth.js"
+    sector_days = {}
+    if output.exists():
+        saved = json.loads(output.read_text(encoding="utf-8").removeprefix(PREFIX).rstrip(";\n"))
+        sector_days = saved.get("sectorDays", {})
+    if updated_sectors:
+        sector_days.update(updated_sectors)
+    payload = json.dumps({"window": WINDOW, "days": rows, "sectorDays": dict(sorted(sector_days.items()))},
+                         ensure_ascii=False, separators=(",", ":"))
     with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=output.parent, delete=False) as handle:
-        handle.write(f"window.KD_MARKET_BREADTH={payload};\n")
+        handle.write(f"{PREFIX}{payload};\n")
         temp = C.OUT_DIR / handle.name
     temp.chmod(0o644)
     temp.replace(output)

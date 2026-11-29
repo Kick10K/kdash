@@ -165,16 +165,18 @@ def main():
     todo = [d for d in sorted(dates) if d in stored]
     if todo:
         import time
+        from market_breadth import sector_breadth_counts, update_market_breadth
+
         t0 = time.time()
+        breadth_by_date = {}
         for d, data in build_many(todo):
             write_output(d, data)
+            breadth_by_date[d] = sector_breadth_counts(data["sectors"])
             print(f"[계산] {d} 완료")
         print(f"[계산] {len(todo)}일 · {time.time() - t0:.0f}초")
         if not (a.sample or a.funds_only):
             try:
-                from market_breadth import update_market_breadth
-
-                update_market_breadth()
+                update_market_breadth(breadth_by_date)
             except Exception as e:
                 print("[시장 브레스] 계산 실패:", e)
 

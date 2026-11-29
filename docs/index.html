@@ -84,6 +84,11 @@ h3{margin:0;font-size:15px;letter-spacing:-.01em}
 .code{font-family:var(--mono);font-size:11.5px;color:var(--faint)}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chip{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:600;white-space:nowrap;background:var(--panel2);color:var(--muted);border:1px solid var(--line)}
+.breadth-signal{display:inline-flex;align-items:center;flex-wrap:wrap;gap:0 5px;font-size:12px;color:var(--muted)}
+.breadth-light{display:inline-flex;align-items:center;gap:4px;font-weight:700}
+.breadth-light::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.breadth-strong{color:var(--ok)} .breadth-mixed{color:var(--warn)} .breadth-weak{color:var(--risk)}
+#mktCards [data-market-breadth],#secCards [data-sector-breadth]{display:block;margin-top:5px}
 .c-ok{background:var(--ok-soft);color:var(--ok);border-color:transparent}
 .c-warn{background:var(--warn-soft);color:var(--warn);border-color:transparent}
 .c-risk{background:var(--risk-soft);color:var(--risk);border-color:transparent}
@@ -314,6 +319,7 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
       <div class="cv tall" id="marketBreadthFrame" hidden><canvas id="marketBreadthChart" role="img" aria-label="코스피·코스닥의 20거래일 이동평균선 위 종목 비율 추이"></canvas></div>
       <details class="crit"><summary>계산 기준</summary>
         <p>시장별로 기준일을 포함한 20거래일 연속 유효 종가가 있는 주식을 집계합니다. 각 종목의 기준일 종가가 같은 20거래일 종가의 단순평균보다 높으면 분자에 포함합니다. 비율은 해당 종목 수를 전체 집계 대상 종목 수로 나눈 백분율입니다. 스팩은 집계에서 제외합니다.</p>
+        <p>신호등은 60% 이상이면 초록(강함), 40% 이상 60% 미만이면 노랑(혼조), 40% 미만이면 빨강(약함)입니다. 화살표 옆 수치는 기준일 비율에서 5거래일 전 비율을 뺀 변화폭(%p)입니다. 섹터에는 기존 상승확산과 같은 대표주 최대 12종목을 사용합니다.</p>
       </details>
     </section>
     <section class="panel" id="marketFlowTrends" aria-labelledby="marketFlowTitle" style="margin-top:12px">
@@ -667,7 +673,7 @@ function render(){
   $("#gen").textContent=`생성 ${D.generated} · 저장 ${D.n_days_stored}거래일`;
   const dateHash=D.date===st.dates[st.dates.length-1]?"":"#d"+D.date.replace(/-/g,"");
   history.replaceState(null,"",location.pathname+location.search+dateHash);
-  renderMarket();renderMarketSize(st.date,st.src);renderMarketBreadth();renderMarketFlowTrends();renderEtfTrends();renderSectors();renderSectorRotation();renderActiveEtf(st.date,st.dates,st.src);renderSim();renderLists();renderStreaks();renderTrack();renderBT();renderOv();applySorts();
+  renderMarket();renderMarketSize(st.date,st.src);renderMarketBreadth();renderMarketFlowTrends();renderEtfTrends();renderSectors();renderBreadthSignals();renderSectorRotation();renderActiveEtf(st.date,st.dates,st.src);renderSim();renderLists();renderStreaks();renderTrack();renderBT();renderOv();applySorts();
 }
 
 function mk(id,cfg){if(charts[id])charts[id].destroy();const c=document.getElementById(id);if(!c||!window.Chart)return;charts[id]=new Chart(c,cfg)}
@@ -806,6 +812,31 @@ function trendChart(id,dates,datasets,unit,beginAtZero=false){
 
 /* ===== 시장 브레스 ===== */
 let marketBreadthLoad;
+const breadthPercent=pair=>pair?.[1]?pair[0]/pair[1]*100:null;
+function breadthSignal(pair,before,market=false){
+  const value=breadthPercent(pair),previous=breadthPercent(before);
+  if(value===null)return '<span class="sub">브레스 자료 없음</span>';
+  const [grade,tone]=value>=60?["강함","strong"]:value>=40?["혼조","mixed"]:["약함","weak"];
+  const change=previous===null?null:Math.round((value-previous)*10)/10;
+  const movement=change===null?"":`<span title="5거래일 전 대비" aria-label="5거래일 전 대비 ${fP(change,1)}포인트">${change>0?"↑":change<0?"↓":"→"} ${fP(change,1)}p</span>`;
+  return `<span class="breadth-signal">${market?"브레스 ":""}<span class="breadth-light breadth-${tone}">${grade}</span>
+    <b>${fP(value,1,false)}</b><span>(${fN(pair[0])}/${fN(pair[1])}종목)</span>${movement}</span>`;
+}
+function renderBreadthSignals(){
+  const data=window.KD_MARKET_BREADTH,position=st.dates.indexOf(st.date);
+  const prior=position>=5?st.dates[position-5]:null;
+  for(const item of document.querySelectorAll("[data-market-breadth]")){
+    const code=item.dataset.marketBreadth;
+    item.innerHTML=breadthSignal(data?.days[st.date]?.[code],data?.days[prior]?.[code],true);
+  }
+  const published=data?.sectorDays?.[st.date];
+  const sectors=new Map(st.D.sectors.map(row=>[row.sector,row]));
+  for(const item of document.querySelectorAll("[data-sector-breadth]")){
+    const name=item.dataset.sectorBreadth,row=sectors.get(name);
+    const pair=published?.[name]??[Math.round(row.breadth*row.n/100),row.n];
+    item.innerHTML=breadthSignal(pair,data?.sectorDays?.[prior]?.[name]);
+  }
+}
 function renderMarketBreadth(){
   const meta=$("#marketBreadthMeta"),frame=$("#marketBreadthFrame"),counts=$("#marketBreadthCounts");
   const data=window.KD_MARKET_BREADTH;
@@ -814,6 +845,7 @@ function renderMarketBreadth(){
     if(!marketBreadthLoad)marketBreadthLoad=loadScript(st.src+"market-breadth.js").then(()=>{
       if(!window.KD_MARKET_BREADTH)throw new Error("Missing market breadth data");
       renderMarketBreadth();
+      renderBreadthSignals();
     }).catch(()=>{
       marketBreadthLoad=null;
       meta.textContent="시장 브레스 자료를 불러오지 못했습니다.";
@@ -831,23 +863,22 @@ function renderMarketBreadth(){
   const start=dates.findIndex(date=>data.days[date]);
   const labels=start<0?[st.date]:dates.slice(start);
   const markets=[["KS","코스피","--accent"],["KQ","코스닥","--warn"]];
-  const percent=pair=>pair?.[1]?pair[0]/pair[1]*100:null;
   const countLabel=pair=>pair?.[1]?` (${fN(pair[0])}/${fN(pair[1])}종목)`:"";
   meta.textContent=`${labels[0]} ~ ${st.date} · ${data.window}거래일 이동평균선 위 종목 비율`;
   counts.innerHTML=markets.map(([code,name,color])=>
-    `<span class="chip" style="color:${css(color)}">${name} <b>${fP(percent(current[code]),1,false)}</b>${countLabel(current[code])}</span>`).join("");
+    `<span class="chip" style="color:${css(color)}">${name} <b>${fP(breadthPercent(current[code]),1,false)}</b>${countLabel(current[code])}</span>`).join("");
   const options=baseOpts({plugins:{
     legend:{display:true,labels:{color:css("--muted"),boxWidth:12,boxHeight:3,font:{size:11}}},
     tooltip:{filter:item=>item.datasetIndex<markets.length,callbacks:{label:item=>{
       const pair=data.days[labels[item.dataIndex]]?.[markets[item.datasetIndex][0]];
-      return `${item.dataset.label} ${fP(percent(pair),1,false)}${countLabel(pair)}`;
+      return `${item.dataset.label} ${fP(breadthPercent(pair),1,false)}${countLabel(pair)}`;
     }}},
   }});
   options.scales.x.ticks.callback=function(value){return this.getLabelForValue(value).slice(5)};
   Object.assign(options.scales.y,{min:0,max:100});
   Object.assign(options.scales.y.ticks,{stepSize:25,callback:value=>value+"%"});
   mk("marketBreadthChart",{type:"line",data:{labels,datasets:[
-    ...markets.map(([code,label,color])=>({label,data:labels.map(date=>percent(data.days[date]?.[code])),
+    ...markets.map(([code,label,color])=>({label,data:labels.map(date=>breadthPercent(data.days[date]?.[code])),
       borderColor:css(color),borderWidth:2,pointRadius:labels.length===1?3:0})),
     {label:"50% 기준선",data:labels.map(()=>50),borderColor:css("--faint"),borderDash:[4,4],borderWidth:1,pointRadius:0},
   ]},options});
@@ -945,10 +976,10 @@ function renderMarket(){
   const M=st.D.market,F=st.D.funds;
   $("#mktMeta").textContent=`시장 기준 ${st.D.date}`+(F?` · 증시자금 기준 ${F.date}`:"");
   const ix=M.index,tv=M.tv_today,fx=M.fx;
-  const card=(t,v,sub)=>`<div class="panel"><div class="lbl">${t}</div><div class="big">${v}</div><div class="sub">${sub}</div></div>`;
+  const card=(t,v,sub,market)=>`<div class="panel"><div class="lbl">${t}</div><div class="big">${v}</div><div class="sub">${sub}</div>${market?`<div data-market-breadth="${market}"></div>`:""}</div>`;
   $("#mktCards").innerHTML=
-    card("코스피",fN(ix.KOSPI.c,2),`전일 대비 ${pc(ix.KOSPI.r1)}`)+
-    card("코스닥",fN(ix.KOSDAQ.c,2),`전일 대비 ${pc(ix.KOSDAQ.r1)}`)+
+    card("코스피",fN(ix.KOSPI.c,2),`전일 대비 ${pc(ix.KOSPI.r1)}`,"KS")+
+    card("코스닥",fN(ix.KOSDAQ.c,2),`전일 대비 ${pc(ix.KOSDAQ.r1)}`,"KQ")+
     card("원/달러",fx?fN(fx.c,2):"–",fx?`전일 대비 ${pc(fx.r)} · ${fx.d}`:"환율 수집 안 됨")+
     `<div class="panel"><div class="lbl">거래대금</div><div class="big">${fN(tv.total,2)}조원</div><div class="sub">코스피 ${fN(tv.kospi,2)}조 · 코스닥 ${fN(tv.kosdaq,2)}조 · 전일 대비 ${pc(tv.chg)}</div></div>`;
   $("#idxTbl").innerHTML=`<tr><th class="l">지수</th><th>1일</th><th>3일</th><th>1주</th><th>1개월</th></tr>`+
@@ -1353,7 +1384,8 @@ function renderSectors(){
   sectorCards.innerHTML=S.slice(0,8).map((s,i)=>`<button type="button" class="panel card-s sector-card" data-index="${i}" aria-controls="sectorCardDetail" aria-expanded="false">
     <span class="sub">${s.rank}위 · ${s.mk==="KOSPI"?"코스피":"코스닥"} 대비</span><strong class="sector-name">${esc(s.sector)}</strong>
     <span class="chips"><span class="chip ${patCls(s.pattern)}">${s.pattern}</span><span class="chip ${badgeCls(s.badge)}">${s.badge}</span></span>
-    <span class="sub" style="display:block;margin-top:6px">${s.leader} · 3일 ${fP(s.r["3"])} · 1개월 ${fP(s.r["20"])} · 확산 ${s.breadth}%</span></button>`).join("");
+    <span class="sub" style="display:block;margin-top:6px">${s.leader} · 3일 ${fP(s.r["3"])} · 1개월 ${fP(s.r["20"])}</span>
+    <span data-sector-breadth="${esc(s.sector)}"></span></button>`).join("");
   const tg=(v,t)=>`<div class="stack"><span class="${cls(v)}">${fP(v)}</span><span class="sub">${t}</span></div>`;
   $("#secTbl").innerHTML=`<tr><th class="c">순위</th><th class="l">섹터</th><th class="l">패턴진단</th><th class="l">고신뢰 변곡</th><th class="l">상대패턴</th><th>1일</th><th>3일</th><th>1주</th><th>1개월</th><th>상승확산</th></tr>`+
     S.map(s=>`<tr class="click" data-s="${esc(s.sector)}"><td class="c">${s.rank}</td>
@@ -1362,7 +1394,7 @@ function renderSectors(){
     <td class="l">${s.pivot?`<span class="up">◆ ${s.pivot}</span>`:'<span class="mut">—</span>'}</td>
     <td class="l"><div class="stack l"><b>${s.rpattern}</b><span class="sub">${s.mk==="KOSPI"?"코스피":"코스닥"} 대비</span></div></td>
     <td>${tg(s.r["1"],s.tag["1"])}</td><td>${tg(s.r["3"],s.tag["3"])}</td><td>${tg(s.r["5"],s.tag["5"])}</td><td>${tg(s.r["20"],s.tag["20"])}</td>
-    <td><b>${s.breadth}%</b></td></tr>`).join("");
+    <td data-sector-breadth="${esc(s.sector)}"></td></tr>`).join("");
   renderSectorCharts();
   renderBubble();
 }
