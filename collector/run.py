@@ -181,6 +181,12 @@ def main():
         except Exception as e:
             print("[시장 투자자 수급] 수집 실패:", e)
         try:
+            from market_size_map import update_market_size_map
+
+            update_market_size_map(sorted(p.stem for p in C.OUT_DIR.glob("????-??-??.js")))
+        except Exception as e:
+            print("[시장 규모별 거래대금·등락] 수집 실패:", e)
+        try:
             from active_etf import update_active_etfs
 
             update_active_etfs(sorted(p.stem for p in C.OUT_DIR.glob("????-??-??.js")))
