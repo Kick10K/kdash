@@ -1253,6 +1253,9 @@ async function openSectorChartMembers(name){
   frame.hidden=false;
   frame.scrollTop=0;
 }
+function sectorMembersButton(name){
+  return `<button type="button" class="ib sector-chart-members" aria-label="${esc(name)} 구성 종목 보기" aria-haspopup="dialog" aria-controls="secChartMembers">구성 종목 보기</button>`;
+}
 
 function renderSectors(){
   const S=st.D.sectors;
@@ -1264,7 +1267,21 @@ function renderSectors(){
     <span class="sub">${s.rank}위 · ${s.mk==="KOSPI"?"코스피":"코스닥"} 대비</span><strong class="sector-name">${esc(s.sector)}</strong>
     <span class="chips"><span class="chip ${patCls(s.pattern)}">${s.pattern}</span><span class="chip ${badgeCls(s.badge)}">${s.badge}</span></span>
     <span class="sub" style="display:block;margin-top:6px">${s.leader} · 3일 ${fP(s.r["3"])} · 1개월 ${fP(s.r["20"])} · 확산 ${s.breadth}%</span></button>`).join("");
-  // slots
+  const tg=(v,t)=>`<div class="stack"><span class="${cls(v)}">${fP(v)}</span><span class="sub">${t}</span></div>`;
+  $("#secTbl").innerHTML=`<tr><th class="c">순위</th><th class="l">섹터</th><th class="l">패턴진단</th><th class="l">고신뢰 변곡</th><th class="l">상대패턴</th><th>1일</th><th>3일</th><th>1주</th><th>1개월</th><th>상승확산</th></tr>`+
+    S.map(s=>`<tr class="click" data-s="${esc(s.sector)}"><td class="c">${s.rank}</td>
+    <td class="l"><b>${esc(s.sector)}</b> <span class="sector-chart-slot"></span><div class="sub">${s.n}종목 · 리더 ${stockLink(s.leader_name,s.members?.[0]?.t)}</div>${sectorMembersButton(s.sector)}</td>
+    <td class="l"><div class="stack l"><b>${s.pattern}</b><span class="chip ${badgeCls(s.badge)}">${s.badge}</span><span class="sub">${s.leader}</span></div></td>
+    <td class="l">${s.pivot?`<span class="up">◆ ${s.pivot}</span>`:'<span class="mut">—</span>'}</td>
+    <td class="l"><div class="stack l"><b>${s.rpattern}</b><span class="sub">${s.mk==="KOSPI"?"코스피":"코스닥"} 대비</span></div></td>
+    <td>${tg(s.r["1"],s.tag["1"])}</td><td>${tg(s.r["3"],s.tag["3"])}</td><td>${tg(s.r["5"],s.tag["5"])}</td><td>${tg(s.r["20"],s.tag["20"])}</td>
+    <td><b>${s.breadth}%</b></td></tr>`).join("");
+  renderSectorCharts();
+  renderBubble();
+}
+
+function renderSectorCharts(){
+  const S=st.D.sectors;
   const avail=S.map(s=>s.sector);
   const remaining=avail.filter(s=>!st.slots.includes(s));
   st.slots=avail.slice(0,8).map((s,i)=>avail.includes(st.slots[i])?st.slots[i]:remaining.shift()??s);
@@ -1275,27 +1292,20 @@ function renderSectors(){
     <div class="legend"><span><i style="background:var(--up)"></i>대표주</span><span><i style="background:var(--down)"></i>${st.D.sector_series[s]?.mk==="KOSPI"?"코스피":"코스닥"}</span></div></div>
     <div class="sub" style="margin-bottom:4px">대표주: ${(st.D.sector_series[s]?.lead||[]).map(name=>stockLink(name,sectorByName.get(s)?.members?.find(r=>r.n===name)?.t)).join(" · ")}${sectorByName.get(s)?.n>3?` 외 ${sectorByName.get(s).n-3}종목`:""}</div>
     <div class="cv short"><canvas id="sc_${i}"></canvas></div>
-    <button type="button" class="ib sector-chart-members" aria-label="${esc(s)} 구성 종목 보기" aria-haspopup="dialog" aria-controls="secChartMembers">구성 종목 보기</button></div>`).join("");
+    ${sectorMembersButton(s)}</div>`).join("");
   st.slots.forEach((s,i)=>{const z=st.D.sector_series[s];if(!z)return;
     mk("sc_"+i,{type:"line",data:{labels:z.d.map(d=>d.slice(5)),datasets:[
       {label:"대표주",data:z.s,borderColor:css("--up"),borderWidth:2,pointRadius:0},
       {label:"시장",data:z.m,borderColor:css("--down"),borderWidth:1.6,borderDash:[4,3],pointRadius:0}]},options:baseOpts()})});
-  // table
-  const tg=(v,t)=>`<div class="stack"><span class="${cls(v)}">${fP(v)}</span><span class="sub">${t}</span></div>`;
-  $("#secTbl").innerHTML=`<tr><th class="c">순위</th><th class="l">섹터</th><th class="l">패턴진단</th><th class="l">고신뢰 변곡</th><th class="l">상대패턴</th><th>1일</th><th>3일</th><th>1주</th><th>1개월</th><th>상승확산</th></tr>`+
-    S.map(s=>{const si=st.slots.indexOf(s.sector);return `<tr class="click" data-s="${esc(s.sector)}"><td class="c">${s.rank}</td>
-    <td class="l"><b>${esc(s.sector)}</b> ${si>=0?`<span class="chip c-acc">차트 ${si+1}</span>`:""}<div class="sub">${s.n}종목 · 리더 ${stockLink(s.leader_name,s.members?.[0]?.t)}</div></td>
-    <td class="l"><div class="stack l"><b>${s.pattern}</b><span class="chip ${badgeCls(s.badge)}">${s.badge}</span><span class="sub">${s.leader}</span></div></td>
-    <td class="l">${s.pivot?`<span class="up">◆ ${s.pivot}</span>`:'<span class="mut">—</span>'}</td>
-    <td class="l"><div class="stack l"><b>${s.rpattern}</b><span class="sub">${s.mk==="KOSPI"?"코스피":"코스닥"} 대비</span></div></td>
-    <td>${tg(s.r["1"],s.tag["1"])}</td><td>${tg(s.r["3"],s.tag["3"])}</td><td>${tg(s.r["5"],s.tag["5"])}</td><td>${tg(s.r["20"],s.tag["20"])}</td>
-    <td><b>${s.breadth}%</b></td></tr>`}).join("");
-  renderBubble();
+  for(const row of $("#secTbl").querySelectorAll("tr[data-s]")){
+    const slot=st.slots.indexOf(row.dataset.s);
+    row.querySelector(".sector-chart-slot").innerHTML=slot<0?"":`<span class="chip c-acc">차트 ${slot+1}</span>`;
+  }
 }
 $("#secChartReset").addEventListener("click",()=>{
   st.slots=[];
   st.slot=0;
-  renderSectors();
+  renderSectorCharts();
 });
 $("#secCharts").addEventListener("click",e=>{
   const slot=e.target.closest(".slot");
@@ -1305,14 +1315,18 @@ $("#secCharts").addEventListener("click",e=>{
     return;
   }
   st.slot=+slot.dataset.i;
-  renderSectors();
+  renderSectorCharts();
   if(e.target.closest("button"))$("#secCharts").querySelector(`[data-i="${st.slot}"] button`)?.focus();
 });
 $("#secTbl").addEventListener("click",e=>{
   const row=e.target.closest("tr[data-s]");
   if(!row||e.target.closest("a"))return;
+  if(e.target.closest(".sector-chart-members")){
+    openSectorChartMembers(row.dataset.s);
+    return;
+  }
   st.slots[st.slot]=row.dataset.s;
-  renderSectors();
+  renderSectorCharts();
   $("#secCharts").scrollIntoView({behavior:"smooth",block:"nearest"});
 });
 
