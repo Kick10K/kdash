@@ -170,6 +170,13 @@ def main():
             write_output(d, data)
             print(f"[계산] {d} 완료")
         print(f"[계산] {len(todo)}일 · {time.time() - t0:.0f}초")
+        if not (a.sample or a.funds_only):
+            try:
+                from market_breadth import update_market_breadth
+
+                update_market_breadth()
+            except Exception as e:
+                print("[시장 브레스] 계산 실패:", e)
 
     if todo and not (a.sample or a.rebuild or a.funds_only):
         update_etfs(todo)
