@@ -660,6 +660,7 @@ def _build_one(P, t, primary, members_all, tag, top_cache, snap, rotations, clos
         r["tag"] = tag.get(r["t"])
 
     sectors, sec_series, bubble = sector_analysis(P, t, members_all, top_sets_by_day)
+    sector_members = sector_card_members(P, t, sectors, members_all)
 
     return {
         "date": t,
@@ -676,7 +677,8 @@ def _build_one(P, t, primary, members_all, tag, top_cache, snap, rotations, clos
         "sectors": sectors,
         "sector_series": sec_series,
         "sector_rotation_windows": rotations,
-        "sector_card_members": sector_card_members(P, t, sectors[:8], members_all),
+        "sector_card_members": {s["sector"]: sector_members[s["sector"]] for s in sectors[:8]},
+        "sector_chart_members": {s["sector"]: sector_members[s["sector"]] for s in sectors[8:]},
         "bubble": bubble,
         "sector_names": sorted(members_all.keys()),
         "n_days_stored": len(raw_dates()),
@@ -692,11 +694,23 @@ def write_rotation_stocks(t: str, rows: dict):
         f"window.KD_ROTATION_STOCKS['{t}']={js};", encoding="utf-8")
 
 
+def write_sector_chart_members(t: str, rows: dict):
+    folder = C.OUT_DIR / "sector-members"
+    folder.mkdir(parents=True, exist_ok=True)
+    js = json.dumps(rows, ensure_ascii=False, separators=(",", ":"))
+    (folder / f"{t}.js").write_text(
+        f"window.KD_SECTOR_MEMBERS=window.KD_SECTOR_MEMBERS||{{}};"
+        f"window.KD_SECTOR_MEMBERS['{t}']={js};", encoding="utf-8")
+
+
 def write_output(t: str, data: dict):
     C.OUT_DIR.mkdir(parents=True, exist_ok=True)
     if "rotation_stocks" in data:
         write_rotation_stocks(t, data["rotation_stocks"])
-    js = json.dumps({key: value for key, value in data.items() if key != "rotation_stocks"},
+    if "sector_chart_members" in data:
+        write_sector_chart_members(t, data["sector_chart_members"])
+    js = json.dumps({key: value for key, value in data.items()
+                     if key not in ("rotation_stocks", "sector_chart_members")},
                     ensure_ascii=False, separators=(",", ":"))
     # file:// 로 열어도 동작하도록 JS 로 감싼 형태로 저장
     (C.OUT_DIR / f"{t}.js").write_text(f"window.KD=window.KD||{{}};window.KD['{t}']={js};", encoding="utf-8")

@@ -64,6 +64,14 @@ h3{margin:0;font-size:15px;letter-spacing:-.01em}
 .g3{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
 .g2{grid-template-columns:repeat(auto-fit,minmax(340px,1fr))}
 @media (max-width:420px){.g3,.g2{grid-template-columns:1fr}}
+#secCharts{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:1023px){#secCharts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:540px){#secCharts{grid-template-columns:1fr}}
+.sector-chart-controls{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px}
+.sector-chart-members{margin-top:4px;font-size:12px}
+.sector-chart-dialog{width:min(520px,calc(100% - 24px));max-height:85vh;max-height:85dvh;color:var(--fg)}
+.sector-chart-dialog::backdrop{background:#0007}
+.sector-chart-dialog .tw{max-height:60vh;max-height:60dvh;overflow:auto}
 .lbl{font-size:12px;color:var(--muted);letter-spacing:.02em}
 .big{font-size:24px;font-weight:700;letter-spacing:-.02em}
 .sub{font-size:12px;color:var(--muted)}
@@ -403,8 +411,17 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
       </details>
     </div>
     <div class="sh" style="margin-top:18px"><h3>섹터 추세 <span class="sub">첫 거래일 100 기준 20일 누적</span></h3>
-      <span class="meta">차트 칸을 누른 뒤 아래 표에서 섹터 행을 누르면 바뀝니다</span></div>
-    <div class="grid g3" id="secCharts"></div>
+      <div class="sector-chart-controls">
+        <span class="meta">차트 칸을 고른 뒤 아래 표에서 섹터를 누르면 해당 차트가 바뀝니다.</span>
+        <button type="button" class="ib" id="secChartReset" aria-controls="secCharts" disabled>초기화</button>
+      </div>
+    </div>
+    <div class="grid" id="secCharts"></div>
+    <dialog class="panel sector-chart-dialog" id="secChartMembers" aria-labelledby="secChartMembersTitle">
+      <div class="sh"><div><h3 id="secChartMembersTitle"></h3><div class="sub" id="secChartMembersMeta" role="status"></div></div>
+        <form method="dialog"><button class="ib" autofocus>닫기</button></form></div>
+      <div class="tw" id="secChartMembersTable" hidden><table id="secChartMembersRows"></table></div>
+    </dialog>
     <div class="tw scroll-y" style="margin-top:12px"><table id="secTbl"></table></div>
 
     <div class="panel" style="margin-top:16px">
@@ -1178,11 +1195,21 @@ function renderSectorRotation(){
 }
 
 const sectorCards=$("#secCards"),sectorCardDetail=$("#sectorCardDetail");
+const sectorChartMembers=$("#secChartMembers");
+let sectorChartMembersRequest;
 let sectorCardOpen=null;
 function closeSectorCard(){
   sectorCardOpen?.setAttribute("aria-expanded","false");
   sectorCardOpen=null;
   sectorCardDetail.hidden=true;
+}
+function renderSectorMemberList(sector,full,title,meta,table){
+  const stocks=[...(full||sector.members||[])].sort((a,b)=>
+    (b.r5??-Infinity)-(a.r5??-Infinity)||a.n.localeCompare(b.n,"ko"));
+  title.textContent=`${sector.sector} ${stocks.length}종목`;
+  meta.textContent=`${st.D.date} 기준 · ${full?"섹터 매핑 종목":"대표주"} · 최근 5거래일 주가 수익률 내림차순`;
+  table.innerHTML='<thead><tr><th scope="col" class="c">순위</th><th scope="col" class="l">종목</th><th scope="col">5거래일 수익률</th></tr></thead><tbody>'+
+    stocks.map((r,i)=>`<tr><td class="c">${r.r5==null?"–":i+1}</td><td class="l"><span class="nm">${stockLink(r.n,r.t)}</span><div class="code">${esc(r.t)}</div></td><td>${pc(r.r5)}</td></tr>`).join("")+"</tbody>";
 }
 sectorCards.addEventListener("click",e=>{
   const button=e.target.closest(".sector-card");
@@ -1192,13 +1219,8 @@ sectorCards.addEventListener("click",e=>{
   if(wasOpen)return;
   const sector=st.D.sectors[+button.dataset.index];
   const full=st.D.sector_card_members?.[sector.sector];
-  const stocks=[...(full||sector.members||[])].sort((a,b)=>
-    (b.r5??-Infinity)-(a.r5??-Infinity)||a.n.localeCompare(b.n,"ko"));
   const title=$("#sectorCardTitle");
-  title.textContent=`${sector.sector} ${stocks.length}종목`;
-  $("#sectorCardMeta").textContent=`${st.D.date} 기준 · ${full?"섹터 매핑 종목":"대표주"} · 최근 5거래일 주가 수익률 내림차순`;
-  $("#sectorCardStocks").innerHTML='<thead><tr><th scope="col" class="c">순위</th><th scope="col" class="l">종목</th><th scope="col">5거래일 수익률</th></tr></thead><tbody>'+
-    stocks.map((r,i)=>`<tr><td class="c">${r.r5==null?"–":i+1}</td><td class="l"><span class="nm">${stockLink(r.n,r.t)}</span><div class="code">${esc(r.t)}</div></td><td>${pc(r.r5)}</td></tr>`).join("")+"</tbody>";
+  renderSectorMemberList(sector,full,title,$("#sectorCardMeta"),$("#sectorCardStocks"));
   sectorCardOpen=button;
   button.setAttribute("aria-expanded","true");
   sectorCardDetail.hidden=false;
@@ -1210,9 +1232,32 @@ $("#sectorCardClose").addEventListener("click",()=>{
   closeSectorCard();
   button?.focus();
 });
+async function openSectorChartMembers(name){
+  const data=st.D;
+  const sector=data.sectors.find(item=>item.sector===name);
+  const request=sectorChartMembersRequest={};
+  const title=$("#secChartMembersTitle"),meta=$("#secChartMembersMeta"),frame=$("#secChartMembersTable");
+  title.textContent=`${name} 구성 종목`;
+  meta.textContent="구성 종목을 불러오는 중입니다.";
+  frame.hidden=true;
+  sectorChartMembers.showModal();
+  let full=data.sector_card_members?.[name]||window.KD_SECTOR_MEMBERS?.[data.date]?.[name];
+  if(!full&&st.src==="data/"){
+    try{
+      await loadScript(`${st.src}sector-members/${data.date}.js`);
+      full=window.KD_SECTOR_MEMBERS?.[data.date]?.[name];
+    }catch{}
+  }
+  if(sectorChartMembersRequest!==request||!sectorChartMembers.open||st.D!==data)return;
+  renderSectorMemberList(sector,full,title,meta,$("#secChartMembersRows"));
+  frame.hidden=false;
+  frame.scrollTop=0;
+}
 
 function renderSectors(){
   const S=st.D.sectors;
+  $("#secChartReset").disabled=!S.length;
+  if(sectorChartMembers.open)sectorChartMembers.close();
   closeSectorCard();
   if(!S.length){$("#secCards").innerHTML='<div class="empty">섹터 매핑이 없습니다. collector/build_sectors.py 를 실행하세요.</div>';$("#secTbl").innerHTML="";$("#secCharts").innerHTML="";return}
   sectorCards.innerHTML=S.slice(0,8).map((s,i)=>`<button type="button" class="panel card-s sector-card" data-index="${i}" aria-controls="sectorCardDetail" aria-expanded="false">
@@ -1221,14 +1266,16 @@ function renderSectors(){
     <span class="sub" style="display:block;margin-top:6px">${s.leader} · 3일 ${fP(s.r["3"])} · 1개월 ${fP(s.r["20"])} · 확산 ${s.breadth}%</span></button>`).join("");
   // slots
   const avail=S.map(s=>s.sector);
-  if(!st.slots.length)st.slots=avail.slice(0,6);
-  st.slots=st.slots.map((s,i)=>avail.includes(s)?s:avail.find(a=>!st.slots.includes(a))||avail[i]).filter(Boolean);if(st.slot>=st.slots.length)st.slot=0;
+  const remaining=avail.filter(s=>!st.slots.includes(s));
+  st.slots=avail.slice(0,8).map((s,i)=>avail.includes(st.slots[i])?st.slots[i]:remaining.shift()??s);
+  if(st.slot>=st.slots.length)st.slot=0;
   const sectorByName=new Map(S.map(s=>[s.sector,s]));
   $("#secCharts").innerHTML=st.slots.map((s,i)=>`<div class="panel slot${i===st.slot?" on":""}" data-i="${i}">
     <div class="sh" style="margin-bottom:4px"><div><button type="button" class="lab" aria-pressed="${i===st.slot}">차트 ${i+1}${i===st.slot?" 선택됨":""}</button><h3>${esc(s)}</h3></div>
     <div class="legend"><span><i style="background:var(--up)"></i>대표주</span><span><i style="background:var(--down)"></i>${st.D.sector_series[s]?.mk==="KOSPI"?"코스피":"코스닥"}</span></div></div>
     <div class="sub" style="margin-bottom:4px">대표주: ${(st.D.sector_series[s]?.lead||[]).map(name=>stockLink(name,sectorByName.get(s)?.members?.find(r=>r.n===name)?.t)).join(" · ")}${sectorByName.get(s)?.n>3?` 외 ${sectorByName.get(s).n-3}종목`:""}</div>
-    <div class="cv short"><canvas id="sc_${i}"></canvas></div></div>`).join("");
+    <div class="cv short"><canvas id="sc_${i}"></canvas></div>
+    <button type="button" class="ib sector-chart-members" aria-label="${esc(s)} 구성 종목 보기" aria-haspopup="dialog" aria-controls="secChartMembers">구성 종목 보기</button></div>`).join("");
   st.slots.forEach((s,i)=>{const z=st.D.sector_series[s];if(!z)return;
     mk("sc_"+i,{type:"line",data:{labels:z.d.map(d=>d.slice(5)),datasets:[
       {label:"대표주",data:z.s,borderColor:css("--up"),borderWidth:2,pointRadius:0},
@@ -1245,9 +1292,18 @@ function renderSectors(){
     <td><b>${s.breadth}%</b></td></tr>`}).join("");
   renderBubble();
 }
+$("#secChartReset").addEventListener("click",()=>{
+  st.slots=[];
+  st.slot=0;
+  renderSectors();
+});
 $("#secCharts").addEventListener("click",e=>{
   const slot=e.target.closest(".slot");
   if(!slot||e.target.closest("a"))return;
+  if(e.target.closest(".sector-chart-members")){
+    openSectorChartMembers(st.slots[+slot.dataset.i]);
+    return;
+  }
   st.slot=+slot.dataset.i;
   renderSectors();
   if(e.target.closest("button"))$("#secCharts").querySelector(`[data-i="${st.slot}"] button`)?.focus();
