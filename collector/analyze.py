@@ -614,6 +614,8 @@ def build_many(targets):
         data = _build_one(P, t, primary, members_all, tag, top_cache, snaps[t],
                           rotation_windows(period, daily_rotation), close)
         data["rotation_stocks"] = rotation_stock_snapshot(days[upto - 1], primary)
+        if days[upto - 1].get("provisional"):
+            data["provisional"] = True
         yield t, data
 
 

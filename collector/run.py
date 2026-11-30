@@ -36,11 +36,15 @@ def collect(date: str, force=False) -> bool:
     from fetch_krx import fetch_day
     from fetch_krx import RAW_VERSION
     p = C.RAW_DIR / f"{date}.json.gz"
+    now = dt.datetime.now(KST)
+    provisional = date == now.date().isoformat() and now.hour < 20
     if p.exists() and not force:
         try:
-            if json.loads(gzip.decompress(p.read_bytes())).get("v", 1) >= RAW_VERSION:
+            saved = json.loads(gzip.decompress(p.read_bytes()))
+            if saved.get("v", 1) >= RAW_VERSION and (not saved.get("provisional") or provisional):
                 return True
-            print(f"[수집] {date} (형식 갱신으로 다시 받음)")
+            reason = "확정 수급 갱신" if saved.get("provisional") and not provisional else "형식 갱신"
+            print(f"[수집] {date} ({reason}으로 다시 받음)")
         except Exception:
             pass
     else:
@@ -60,6 +64,8 @@ def collect(date: str, force=False) -> bool:
     if not day:
         print("  휴장일 또는 데이터 없음")
         return False
+    if provisional:
+        day["provisional"] = True
     C.RAW_DIR.mkdir(parents=True, exist_ok=True)
     p.write_bytes(gzip.compress(json.dumps(day, ensure_ascii=False, separators=(",", ":")).encode("utf-8")))
     print(f"  종목 {len(day['stocks'])} · 수급 {len(day['flows'])}")
