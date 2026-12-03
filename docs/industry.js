@@ -1,6 +1,8 @@
 "use strict";
 
-const dates = [...new Set(window.KD_MEMORY_REPORT_DATES || [])].sort().reverse();
+const memoryData = "data/industry/memory/";
+const freshness = `?check=${Date.now()}`;
+let dates = [];
 const datePicker = document.querySelector("#report-date");
 const report = document.querySelector("#report");
 const status = document.querySelector("#report-status");
@@ -30,26 +32,36 @@ tabs.forEach((tab, index) => {
   });
 });
 
-function loadReport(date) {
-  if (window.KD_MEMORY_REPORTS?.[date]) return Promise.resolve(window.KD_MEMORY_REPORTS[date]);
+function loadMemoryScript(name) {
   return new Promise((resolve, reject) => {
     const script = document.createElement("script");
-    script.src = `data/industry/memory/${date}.js`;
-    script.onload = () => {
-      script.remove();
-      resolve(window.KD_MEMORY_REPORTS?.[date]);
-    };
-    script.onerror = () => {
-      script.remove();
-      reject(new Error("보고서 파일을 불러오지 못했습니다."));
-    };
+    script.src = memoryData + name + freshness;
+    script.onload = () => { script.remove(); resolve(); };
+    script.onerror = () => { script.remove(); reject(new Error("자료 파일 로딩 실패")); };
     document.head.append(script);
   });
+}
+
+async function loadReport(date) {
+  if (!window.KD_MEMORY_REPORTS?.[date]) await loadMemoryScript(date + ".js");
+  return window.KD_MEMORY_REPORTS?.[date];
+}
+
+function renderPanel(panel, content) {
+  const template = document.createElement("template");
+  template.innerHTML = content;
+  for (const item of template.content.querySelectorAll(".chart-frame img, .chart-frame a")) {
+    const attr = item.matches("img") ? "src" : "href";
+    const url = item.getAttribute(attr);
+    if (url?.startsWith(memoryData) && url.endsWith(".png")) item.setAttribute(attr, url + freshness);
+  }
+  panel.replaceChildren(template.content);
 }
 
 async function showReport(date) {
   const pending = ++request;
   datePicker.value = date;
+  window.KDMemoryCharts?.clear();
   report.hidden = true;
   status.textContent = "저장된 보고서를 불러오는 중입니다.";
   try {
@@ -64,10 +76,13 @@ async function showReport(date) {
     scores.innerHTML = entry.scores;
     scores.hidden = !entry.scores;
     document.querySelector("#report-footer").innerHTML = entry.footer;
-    for (const panel of panels) panel.innerHTML = entry.panels[panel.id];
+    for (const panel of panels) renderPanel(panel, entry.panels[panel.id]);
     selectTab(0);
     report.hidden = false;
     status.textContent = "";
+    if (!entry.scores && window.KDMemoryCharts) {
+      window.KDMemoryCharts.mount(panels[0], date, memoryData + "spot-history.json" + freshness);
+    }
   } catch {
     if (pending === request) status.textContent = "이 기준일의 보고서를 열 수 없습니다.";
   }
@@ -78,17 +93,27 @@ function showFromUrl() {
   showReport(dates.includes(date) ? date : dates[0]);
 }
 
-if (dates.length) {
-  for (const date of dates) datePicker.add(new Option(date, date));
-  datePicker.disabled = false;
-  datePicker.addEventListener("change", () => {
-    const url = new URL(location.href);
-    url.searchParams.set("date", datePicker.value);
-    history.pushState(null, "", url);
-    showReport(datePicker.value);
-  });
-  window.addEventListener("popstate", showFromUrl);
-  showFromUrl();
-} else {
-  status.textContent = "저장된 보고서가 없습니다.";
+async function initReports() {
+  try {
+    await loadMemoryScript("dates.js");
+    dates = [...new Set(window.KD_MEMORY_REPORT_DATES || [])].sort().reverse();
+    if (!dates.length) {
+      status.textContent = "저장된 보고서가 없습니다.";
+      return;
+    }
+    for (const date of dates) datePicker.add(new Option(date, date));
+    datePicker.disabled = false;
+    datePicker.addEventListener("change", () => {
+      const url = new URL(location.href);
+      url.searchParams.set("date", datePicker.value);
+      history.pushState(null, "", url);
+      showReport(datePicker.value);
+    });
+    window.addEventListener("popstate", showFromUrl);
+    showFromUrl();
+  } catch {
+    status.textContent = "보고서 날짜 목록을 불러오지 못했습니다.";
+  }
 }
+
+initReports();
