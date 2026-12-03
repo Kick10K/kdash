@@ -60,7 +60,9 @@ async function showReport(date) {
     document.querySelector("#report-asof").textContent = entry.asof;
     // Markup is part of the checked-in reports shipped with this site.
     document.querySelector("#report-summary").innerHTML = entry.summary;
-    document.querySelector("#report-scores").innerHTML = entry.scores;
+    const scores = document.querySelector("#report-scores");
+    scores.innerHTML = entry.scores;
+    scores.hidden = !entry.scores;
     document.querySelector("#report-footer").innerHTML = entry.footer;
     for (const panel of panels) panel.innerHTML = entry.panels[panel.id];
     selectTab(0);
