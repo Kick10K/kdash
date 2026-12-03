@@ -204,6 +204,13 @@ span.rotation-label{cursor:default}
 #activeEtfTable[hidden]+.grip{display:none}
 #activeEtfFund{max-width:100%}
 .active-etf-controls{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;margin-bottom:9px}
+#activeEtf .active-etf-controls[hidden]{display:none}
+#activeEtfStockControls label{display:inline-flex;align-items:center;gap:5px;font-size:12px}
+#activeEtfStockTable{max-height:370px;overflow:auto}
+#activeEtfStockTable th,#activeEtfStockTable td{white-space:normal}
+#activeEtfStockTable td:nth-child(n+2){white-space:nowrap}
+#activeEtfStockTable button{font-weight:700}
+#activeEtfStockDetail .code{white-space:normal}
 .active-etf-days{display:flex;justify-content:flex-end;gap:7px;font-size:12px}
 #activeEtf .sparkline{width:64px;height:17px}
 @media (max-width:680px), (hover:none) and (pointer:coarse){
@@ -529,18 +536,50 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
     <section class="panel" id="activeEtf" aria-labelledby="activeEtfTitle">
       <div class="sh"><h2 id="activeEtfTitle">액티브 ETF 편입 변화</h2><span class="meta" id="activeEtfMeta" role="status"></span></div>
       <div class="active-etf-controls">
-        <select class="ib" id="activeEtfFund" aria-label="액티브 ETF 선택" disabled></select>
+        <div class="seg" id="activeEtfView" role="group" aria-label="ETF 편입 변화 보기">
+          <button type="button" data-value="stocks" class="on" aria-pressed="true">종목별</button>
+          <button type="button" data-value="fund" aria-pressed="false">ETF별</button>
+        </div>
         <div class="seg" id="activeEtfPeriod" role="group" aria-label="ETF 편입 변화 기간">
-          <button type="button" data-value="1" class="on" aria-pressed="true">1일</button>
-          <button type="button" data-value="5" aria-pressed="false">5일</button>
+          <button type="button" data-value="1" aria-pressed="false">1일</button>
+          <button type="button" data-value="5" class="on" aria-pressed="true">5일</button>
           <button type="button" data-value="20" aria-pressed="false">20일</button>
         </div>
+      </div>
+      <div class="active-etf-controls" id="activeEtfStockControls">
+        <div class="seg" id="activeEtfDirection" role="group" aria-label="여러 ETF의 편입 방향">
+          <button type="button" data-value="up" class="on" aria-pressed="true">동반 확대</button>
+          <button type="button" data-value="down" aria-pressed="false">동반 축소</button>
+        </div>
+        <label><input type="checkbox" id="activeEtfIncludeSingle"> 한 ETF의 확대·축소도 포함</label>
+      </div>
+      <div class="active-etf-controls" id="activeEtfFundControls" hidden>
+        <select class="ib" id="activeEtfFund" aria-label="액티브 ETF 선택" disabled></select>
         <select class="ib" id="activeEtfType" aria-label="ETF 편입 변화 유형">
           <option value="all">전체 변화</option><option value="add">신규 편입</option><option value="drop">제외</option>
           <option value="increase">수량 확대</option><option value="decrease">수량 축소</option>
           <option value="unchanged">변동 후 동일</option>
         </select>
       </div>
+      <div class="tw" id="activeEtfStockTable" hidden><table>
+        <thead><tr><th scope="col" class="l">종목</th><th scope="col">신규·확대 ETF</th><th scope="col">제외·축소 ETF</th></tr></thead>
+        <tbody id="activeEtfStockRows"></tbody>
+      </table></div>
+      <section class="rotation-detail" id="activeEtfStockDetail" hidden aria-labelledby="activeEtfStockTitle">
+        <div class="sh">
+          <h3 id="activeEtfStockTitle" tabindex="-1"></h3>
+          <button type="button" class="ib" id="activeEtfStockClose">닫기</button>
+        </div>
+        <div class="tw"><table>
+          <thead><tr><th scope="col" class="l">ETF</th><th scope="col" class="l">변화</th>
+            <th scope="col">편입 수량(주)</th><th scope="col">증감일·추이</th></tr></thead>
+          <tbody id="activeEtfStockDetailRows"></tbody>
+        </table></div>
+      </section>
+      <details class="crit" id="activeEtfCoverage" hidden>
+        <summary>비교 자료가 부족한 ETF</summary>
+        <ul id="activeEtfCoverageRows"></ul>
+      </details>
       <div class="tw scroll-y" id="activeEtfTable" hidden><table>
         <thead><tr><th scope="col" class="l">종목</th><th scope="col" class="l">기간 결과</th>
           <th scope="col">편입 수량(주)</th><th scope="col">증감일·추이</th></tr></thead>
@@ -551,6 +590,7 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
         <summary>계산 기준</summary>
         <p>운용사 또는 한국거래소의 ETF 납입자산구성내역(PDF)에서 국내 상장 주식의 1설정단위당 수량을 확인합니다. 각 기간은 표에 표시된 같은 출처의 자료로 계산합니다. 1일은 직전 거래일, 5일과 20일은 각각 5거래일과 20거래일 전의 수량을 기준일 수량과 비교합니다. 증감일은 하루 전보다 수량이 늘거나 줄어든 날의 수입니다.</p>
         <p>비교 시작일에 없고 기준일에 있으면 신규 편입, 반대이면 제외입니다. 중간에 수량이 바뀌었다가 비교 시작일과 같아졌으면 ‘변동 후 동일’로 표시합니다. 수량이 바뀐 날이 많은 종목을 먼저 표시합니다.</p>
+        <p>종목별 보기에서는 기준일과 비교 시작일이 같은 ETF만 집계합니다. 신규·확대는 편입 수량이 늘어난 ETF, 제외·축소는 편입 수량이 줄어든 ETF의 개수입니다. 같은 방향으로 바꾼 ETF가 두 개 이상이면 동반으로 표시합니다. 기간 중 수량이 바뀌었다가 시작일과 같아진 ETF는 상세에서 확인할 수 있습니다.</p>
         <p>수량은 ETF 설정 바스켓 기준입니다. 운용사의 실제 체결은 별도 자료가 필요하며, 액면분할이나 설정단위 변경도 주식 수량에 영향을 줄 수 있습니다.</p>
       </details>
     </section>
@@ -643,7 +683,7 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
 </main>
 
 <script src="stock-link.js?v=2"></script>
-<script src="active-etf-view.js"></script>
+<script src="active-etf-view.js?v=2"></script>
 <script src="market-size-view.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script>
