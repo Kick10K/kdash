@@ -246,7 +246,7 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
 <header class="bar">
   <div class="bar-in">
     <nav class="market-switch" aria-label="대시보드 페이지">
-      <a href="index.html" aria-current="page">한국</a><a href="us.html">미국</a><a href="industry.html?v=3">산업 트래커</a>
+      <a href="index.html" aria-current="page">한국</a><a href="us.html">미국</a><a href="industry.html?v=4">산업 트래커</a>
     </nav>
     <div class="brand">기관 수급 레이더 <small id="gen"></small></div>
     <div class="datebox">
@@ -404,16 +404,16 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
     <section class="panel sector-joint-flow" id="sectorJointFlow" aria-labelledby="sectorJointFlowTitle" tabindex="-1">
       <h3 id="sectorJointFlowTitle">외국인·기관 동반 순매수·순매도</h3>
       <div class="rotation-controls">
-        <div class="seg" id="rotationMarket" role="group" aria-label="섹터 수급 시장">
+        <div class="seg" id="sectorJointMarket" role="group" aria-label="동반 수급 시장">
           <button type="button" class="on" data-value="KS" aria-pressed="true">코스피</button>
           <button type="button" data-value="KQ" aria-pressed="false">코스닥</button>
         </div>
-        <div class="seg" id="rotationPeriod" role="group" aria-label="섹터 수급 기간">
+        <div class="seg" id="sectorJointPeriod" role="group" aria-label="동반 수급 기간">
           <button type="button" class="on" data-value="1" aria-pressed="true">당일</button>
           <button type="button" data-value="5" aria-pressed="false">5거래일</button>
           <button type="button" data-value="20" aria-pressed="false">20거래일</button>
         </div>
-        <div class="seg" id="rotationLevel" role="group" aria-label="섹터 분류 수준">
+        <div class="seg" id="sectorJointLevel" role="group" aria-label="동반 수급 분류">
           <button type="button" data-value="major" aria-pressed="false">대분류</button>
           <button type="button" class="on" data-value="middle" aria-pressed="true">중분류</button>
         </div>
@@ -437,11 +437,26 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
         <div id="sectorJointDetailBody" aria-live="polite"></div>
       </section>
       <details class="crit"><summary>집계 기준</summary>
-        <p>선택한 시장·기간·분류에서 외국인과 기관 전체의 섹터별 실제 순매수대금(매수대금−매도대금)을 비교합니다. 두 주체가 모두 순매수하거나 모두 순매도한 섹터를 각각 표시합니다. 동반 섹터를 먼저 표시하며, 각 구분에서 같은 방향의 순매수액 또는 순매도액 합계가 큰 순으로 정렬합니다. 5·20거래일은 기간 누적이며, 시장·기간·분류 선택은 아래 섹터 간 이동에도 적용됩니다.</p>
+        <p>선택한 시장·기간·분류에서 외국인과 기관 전체의 섹터별 실제 순매수대금(매수대금−매도대금)을 비교합니다. 두 주체가 모두 순매수하거나 모두 순매도한 섹터를 각각 표시합니다. 동반 섹터를 먼저 표시하며, 각 구분에서 같은 방향의 순매수액 또는 순매도액 합계가 큰 순으로 정렬합니다. 5·20거래일은 기간 누적입니다.</p>
       </details>
     </section>
     <div class="panel rotation" id="sectorRotation">
       <h3>섹터 간 이동</h3>
+      <div class="rotation-controls">
+        <div class="seg" id="rotationMarket" role="group" aria-label="섹터 이동 시장">
+          <button type="button" class="on" data-value="KS" aria-pressed="true">코스피</button>
+          <button type="button" data-value="KQ" aria-pressed="false">코스닥</button>
+        </div>
+        <div class="seg" id="rotationPeriod" role="group" aria-label="섹터 이동 기간">
+          <button type="button" class="on" data-value="1" aria-pressed="true">당일</button>
+          <button type="button" data-value="5" aria-pressed="false">5거래일</button>
+          <button type="button" data-value="20" aria-pressed="false">20거래일</button>
+        </div>
+        <div class="seg" id="rotationLevel" role="group" aria-label="섹터 이동 분류">
+          <button type="button" data-value="major" aria-pressed="false">대분류</button>
+          <button type="button" class="on" data-value="middle" aria-pressed="true">중분류</button>
+        </div>
+      </div>
       <div class="rotation-controls">
         <div class="seg" id="rotationInvestor" role="group" aria-label="섹터 이동 투자자">
           <button type="button" data-value="foreign" aria-pressed="false">외국인</button>
@@ -472,7 +487,7 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
       </details>
       <details class="crit">
         <summary>분류 기준</summary>
-        <p>첫 코스피 업종 수급 차트는 다음 금융의 코스피 업종 집계를 사용했습니다. kdash 중분류는 네이버 증권 테마를 자체 규칙으로 묶은 분류입니다. 종목은 직접 지정한 중분류를 우선 적용하고, 없으면 자동 매핑에 처음 나타나는 중분류 하나에 배정합니다. HBM처럼 여러 업종에 걸친 테마는 기업의 주력 사업을 확인해 직접 지정할 수 있습니다. 삼성전자·삼성전자우·SK하이닉스는 메모리반도체, 대교는 교육으로 지정합니다. 현대차·기아는 완성차, SK는 지주회사, 현대로템은 방산, 현대제철은 철강으로 지정합니다.</p>
+        <p>첫 코스피 업종 수급 차트는 다음 금융의 코스피 업종 집계를 사용했습니다. kdash 중분류는 네이버 증권 테마를 자체 규칙으로 묶은 분류입니다. 종목은 직접 지정한 중분류를 우선 적용하고, 없으면 자동 매핑에 처음 나타나는 중분류 하나에 배정합니다. HBM처럼 여러 업종에 걸친 테마는 기업의 주력 사업을 확인해 직접 지정할 수 있습니다. 삼성전자·삼성전자우·SK하이닉스는 메모리반도체, 대교는 교육으로 지정합니다. 현대차·기아는 완성차, SK는 지주회사, 현대로템은 방산, 현대제철은 철강, 무림P&P는 제지·펄프로 지정합니다.</p>
         <p>대분류는 아래 매핑에 따라 중분류 금액을 합산한 kdash 자체 분류입니다. 중분류가 없는 종목은 ‘미분류 종목’, 대분류 매핑이 없는 중분류는 ‘기타 업종’에 표시합니다.</p>
         <ul id="rotationGroups"></ul>
       </details>
@@ -566,18 +581,25 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
       <p>기관별 강도는 기간 순매수대금을 기준일 시가총액으로 나눈 백분율입니다. 상위 20 교집합은 기간 순매수대금이 3,000만원 이상인 종목을 기관별 강도순으로 정렬해 상위 20개에 모두 든 종목을 표시합니다.</p>
     </details>
 
-    <div class="sh" style="margin-top:22px"><h2>기관별 상위 40</h2>
-      <div class="seg" id="sideSeg"><button data-s="buy" class="on">순매수</button><button data-s="sell">순매도</button></div></div>
-    <div class="chips" id="listLegend" style="margin-bottom:8px"></div>
+    <div class="sh" style="margin-top:22px"><h2>기관별 상위 40</h2></div>
     <div class="panel" style="margin-bottom:12px">
-      <div class="sh" style="margin-bottom:4px"><h3 id="secTopTitle">섹터 TOP 5</h3><span class="meta">아래 세 표(상위 40)에 든 종목을 섹터별로 묶은 금액 합계 · 미지정 종목 제외</span></div>
+      <div class="sh" style="margin-bottom:4px"><h3 id="secTopTitle">섹터 TOP 5</h3>
+        <div class="seg" id="sideSeg" role="group" aria-label="섹터 TOP 5 집계 방향">
+          <button type="button" data-s="buy" class="on" aria-pressed="true">순매수</button>
+          <button type="button" data-s="sell" aria-pressed="false">순매도</button>
+        </div>
+        <span class="meta">선택한 방향의 기관별 상위 40 종목을 섹터별로 묶은 금액 합계 · 미지정 종목 제외</span>
+      </div>
       <div class="sectop" id="secTop"></div>
       <section class="sectop-detail" id="secTopDetail" aria-labelledby="secTopDetailTitle" hidden>
         <div class="sh"><h3 id="secTopDetailTitle" tabindex="-1"></h3><button type="button" class="ib" id="secTopClose">닫기</button></div>
         <div class="tw"><table id="secTopStocks"></table></div>
       </section>
     </div>
+    <div class="chips" id="listLegend" style="margin-bottom:8px"></div>
     <div class="grid g3" id="lists"></div>
+    <div class="chips" id="sellListLegend" style="margin:14px 0 8px"></div>
+    <div class="grid g3" id="sellLists"></div>
 
     <div class="sh" style="margin-top:22px"><h2>기관합계 연속 순매수</h2><span class="meta">초입 3–4일 · 지속 확인 5일 이상 · 연속기간 누적 매수강도순</span></div>
     <div class="grid g2" id="streaks"></div>
@@ -629,7 +651,7 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
 "use strict";
 const INV=["사모","연기금","투신"], INV_S={"사모":"사","연기금":"연","투신":"투"};
 const $=s=>document.querySelector(s);
-const st={src:"data/",dates:[],date:null,D:null,side:"buy",slots:[],slot:0,bubW:"20",bubOff:new Set(),fundN:125,cmp:[],trkF:null,rotationMarket:"KS",rotationPeriod:"1",rotationInvestor:"three",rotationLevel:"middle",rotationBasis:"actual",sectorJointSide:"buy",simPeriod:"1",simMode:"top"};
+const st={src:"data/",dates:[],date:null,D:null,side:"buy",slots:[],slot:0,bubW:"20",bubOff:new Set(),fundN:125,cmp:[],trkF:null,rotationMarket:"KS",rotationPeriod:"1",rotationInvestor:"three",rotationLevel:"middle",rotationBasis:"actual",sectorJointMarket:"KS",sectorJointPeriod:"1",sectorJointLevel:"middle",sectorJointSide:"buy",simPeriod:"1",simMode:"top"};
 const charts={};
 const store={get(k,d){try{const v=localStorage.getItem("kd_"+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem("kd_"+k,JSON.stringify(v))}catch(e){}}};
 let overrides=store.get("ov",{});
@@ -706,7 +728,7 @@ function render(){
   $("#provisionalNotice").hidden=!D.provisional;
   const dateHash=D.date===st.dates[st.dates.length-1]?"":"#d"+D.date.replace(/-/g,"");
   history.replaceState(null,"",location.pathname+location.search+dateHash);
-  renderMarket();renderMarketSize(st.date,st.src);renderMarketBreadth();renderMarketFlowTrends();renderEtfTrends();renderSectors();renderBreadthSignals();renderSectorRotation();renderActiveEtf(st.date,st.dates,st.src);renderSim();renderLists();renderStreaks();renderTrack();renderBT();renderOv();applySorts();
+  renderMarket();renderMarketSize(st.date,st.src);renderMarketBreadth();renderMarketFlowTrends();renderEtfTrends();renderSectors();renderBreadthSignals();renderSectorJointFlow();renderSectorRotation();renderActiveEtf(st.date,st.dates,st.src);renderSim();renderLists();renderStreaks();renderTrack();renderBT();renderOv();applySorts();
 }
 
 function mk(id,cfg){if(charts[id])charts[id].destroy();const c=document.getElementById(id);if(!c||!window.Chart)return;charts[id]=new Chart(c,cfg)}
@@ -1063,7 +1085,7 @@ const rotationGroups={
   "산업재·운송":["로봇","건설","조선","조선기자재","운송"],
   "방산·항공우주":["방산","우주항공","UAM/드론"],
   "에너지·전력":["원전","전력기기","전선","태양광/ESS","풍력","수소"],
-  "소재·화학":["에너지화학","철강","비철·희토류"],
+  "소재·화학":["에너지화학","철강","비철·희토류","제지·펄프"],
   "헬스케어":["바이오","의료AI","탈모","피부미용"],
   "소비재·서비스":["화장품","음식료","여행레저","교육"],
   "콘텐츠·게임":["게임","미디어/콘텐츠","엔터"],
@@ -1075,7 +1097,8 @@ function rotationParent(sector){return sector==="미분류 종목"?sector:rotati
 $("#rotationGroups").innerHTML=Object.entries(rotationGroups).map(([name,children])=>
   `<li><b>${esc(name)}</b> ${children.map(esc).join(" · ")}</li>`).join("");
 
-for(const id of ["rotationMarket","rotationPeriod","rotationInvestor","rotationLevel","rotationBasis","sectorJointSide"]){
+for(const id of ["rotationMarket","rotationPeriod","rotationInvestor","rotationLevel","rotationBasis",
+  "sectorJointMarket","sectorJointPeriod","sectorJointLevel","sectorJointSide"]){
   const group=document.getElementById(id);
   group.addEventListener("click",e=>{
     const button=e.target.closest("button");
@@ -1086,7 +1109,7 @@ for(const id of ["rotationMarket","rotationPeriod","rotationInvestor","rotationL
       choice.classList.toggle("on",active);
       choice.setAttribute("aria-pressed",String(active));
     }
-    if(id==="sectorJointSide")renderSectorJointFlow();
+    if(id.startsWith("sectorJoint"))renderSectorJointFlow();
     else renderSectorRotation();
   });
 }
@@ -1174,7 +1197,7 @@ function sectorJointNetCell(amount){
 }
 function renderSectorJointFlow(){
   closeSectorJointDetail();
-  const {rotationMarket:market,rotationPeriod:days,rotationLevel:level,sectorJointSide:side}=st;
+  const {sectorJointMarket:market,sectorJointPeriod:days,sectorJointLevel:level,sectorJointSide:side}=st;
   const period=st.D.sector_rotation_windows?.[days];
   const foreign=period?.investors?.foreign?.[market],institution=period?.investors?.institution?.[market];
   const meta=$("#sectorJointMeta"),results=$("#sectorJointResults");
@@ -1226,7 +1249,7 @@ $("#sectorJointDetailClose").addEventListener("click",()=>{
 });
 async function renderSectorJointStocks(selection){
   const {sector}=selection;
-  const {rotationMarket:market,rotationPeriod:days,rotationLevel:level,sectorJointSide:side}=st;
+  const {sectorJointMarket:market,sectorJointPeriod:days,sectorJointLevel:level,sectorJointSide:side}=st;
   const period=st.D.sector_rotation_windows[days],date=st.D.date;
   const body=$("#sectorJointDetailBody");
   body.textContent="종목 수급을 불러오는 중…";
@@ -1395,7 +1418,6 @@ $("#sectorRotation").addEventListener("click",e=>{
 });
 
 function renderSectorRotation(){
-  renderSectorJointFlow();
   closeRotationDetail();
   rotationContext=null;
   const period=st.D.sector_rotation_windows?.[st.rotationPeriod];
@@ -1407,7 +1429,7 @@ function renderSectorRotation(){
   const market=st.rotationMarket==="KS"?"코스피":"코스닥";
   const dates=period&&period.from!==st.D.date?`${period.from}~${st.D.date}`:st.D.date;
   const label=st.rotationPeriod==="1"?"당일":`${st.rotationPeriod}거래일 누적`;
-  const description=`${market} · ${dates} · ${label} · ${rotationInvestors[investor]} · ${title}`;
+  const description=`${market} · ${level==="major"?"대분류":"중분류"} · ${dates} · ${label} · ${rotationInvestors[investor]} · ${title}`;
   $("#rotationHint").textContent=basis==="actual"
     ?"연결선은 실제 수급을 비례 배분한 추정치이며, 두 방향 합계의 차액은 회색으로 표시합니다."
     :"시장 대비 차이는 실제 순매수대금에서 시장 배분액을 뺀 값입니다. 연결선은 비례 배분한 추정치입니다.";
@@ -1705,19 +1727,35 @@ function renderSim(){
     ${r.legs.map(leg=>`<td><b>${leg.rank==null?"–":leg.rank+"위"}</b></td><td><div class="stack"><span class="up">${fP(leg.s,2,false)}</span><span class="sub">${fN(leg.amt,1)}백만원</span></div></td>`).join("")}
     <td class="sum"><div class="stack"><b class="up">${fP(r.s,2,false)}</b><span class="sub">${fN(r.amt,1)}백만원</span></div></td></tr>`).join("")+"</tbody>";
 }
-function renderLists(){
-  const side=st.side,L=st.D.lists[side];
-  const c3=side==="buy"?"--hi3":"--lo3",c2=side==="buy"?"--hi2":"--lo2",w=side==="buy"?"순매수":"순매도";
-  $("#listLegend").innerHTML=`<span class="chip" style="background:var(${c3});color:var(--fg)">3기관 모두 ${w} 상위</span><span class="chip" style="background:var(${c2});color:var(--fg)">2기관 ${w} 상위</span><span class="chip"><span class="star">★</span> 매집 추적 중</span><span class="chip">강도 = ${w} ÷ 시가총액</span><span class="chip">표 제목 칸을 누르면 정렬</span>`;
-  renderSecTop(side,L);
-  $("#lists").innerHTML=INV.map(k=>`<div class="tw"><div class="sh" style="padding:10px 12px;margin:0"><h3>${k} ${side==="buy"?"순매수":"순매도"} 상위${L[k].length}</h3></div>
-    <div class="scroll-y" style="max-height:640px"><table id="lst_${k}"><tr><th class="c">순위</th><th class="l">종목</th><th>${side==="buy"?"순매수":"순매도"}<br><span class="sub">백만원</span></th><th>시총<br><span class="sub">억원</span></th><th>${side==="buy"?"매수":"매도"}강도</th></tr>
-    ${L[k].map((r,i)=>`<tr class="${r.multi===3?(side==="buy"?"hi3":"lo3"):r.multi===2?(side==="buy"?"hi2":"lo2"):""}"><td class="c mut">${i+1}</td>
+function renderListSide(side, titleId, listId){
+  const buy=side==="buy",L=st.D.lists?.[side]||{};
+  const c3=buy?"--hi3":"--lo3",c2=buy?"--hi2":"--lo2",word=buy?"순매수":"순매도",strength=buy?"매수강도":"매도강도";
+  $(titleId).innerHTML=`<span class="chip" style="background:var(${c3});color:var(--fg)">3기관 모두 ${word} 상위</span><span class="chip" style="background:var(${c2});color:var(--fg)">2기관 ${word} 상위</span><span class="chip"><span class="star">★</span> 매집 추적 중</span><span class="chip">${strength} = ${word}대금 ÷ 시가총액</span><span class="chip">표 제목 칸을 누르면 정렬</span>`;
+  $(listId).innerHTML=INV.map(k=>{
+    const rows=L[k]||[],tableId=buy?`lst_${k}`:`lst_sell_${k}`;
+    return `<div class="tw"><div class="sh" style="padding:10px 12px;margin:0"><h3>${k} ${word} 상위${rows.length}</h3></div>
+    <div class="scroll-y" style="max-height:640px"><table id="${tableId}"><tr><th class="c">순위</th><th class="l">종목</th><th>${word}<br><span class="sub">백만원</span></th><th>시총<br><span class="sub">억원</span></th><th>${strength}</th></tr>
+    ${rows.map((r,i)=>`<tr class="${r.multi===3?(buy?"hi3":"lo3"):r.multi===2?(buy?"hi2":"lo2"):""}"><td class="c mut">${i+1}</td>
       <td class="l"><span class="nm">${stockLink(r.n,r.t)}</span>${r.star?'<span class="star" title="매집 추적 중">★</span>':""}<div class="code">${r.t}${r.sec?" · "+esc(secOf(r.t,r.sec)):""}</div></td>
-      <td>${fN(r.amt)}</td><td class="mut">${fN(r.cap)}</td><td class="${side==="buy"?"up":"dn"}"><b>${fN(r.s,2)}</b></td></tr>`).join("")||'<tr><td class="empty" colspan="5">데이터 없음</td></tr>'}
-    </table></div></div>`).join("");
+      <td>${fN(r.amt)}</td><td class="mut">${fN(r.cap)}</td><td class="${buy?"up":"dn"}"><b>${fN(r.s,2)}</b></td></tr>`).join("")||'<tr><td class="empty" colspan="5">데이터 없음</td></tr>'}
+    </table></div></div>`;
+  }).join("");
 }
-$("#sideSeg").onclick=e=>{const b=e.target.closest("button");if(!b)return;st.side=b.dataset.s;[...$("#sideSeg").children].forEach(x=>x.classList.toggle("on",x===b));renderLists();applySorts()};
+function renderLists(){
+  renderSecTop(st.side,st.D.lists[st.side]);
+  renderListSide("buy","#listLegend","#lists");
+  renderListSide("sell","#sellListLegend","#sellLists");
+}
+$("#sideSeg").onclick=e=>{
+  const button=e.target.closest("button");
+  if(!button||!st.D)return;
+  st.side=button.dataset.s;
+  for(const choice of $("#sideSeg").children){
+    choice.classList.toggle("on",choice===button);
+    choice.setAttribute("aria-pressed",String(choice===button));
+  }
+  renderSecTop(st.side,st.D.lists[st.side]);
+};
 function renderStreaks(){
   const S=st.D.streaks;
   const tb=(title,rows,tagc,id)=>`<div class="tw"><div class="sh" style="padding:10px 12px;margin:0"><h3>${title} 상위${rows.length}</h3></div><div class="scroll-y" style="max-height:640px"><table id="${id}">

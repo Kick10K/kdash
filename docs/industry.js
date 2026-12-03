@@ -81,7 +81,8 @@ async function showReport(date) {
     report.hidden = false;
     status.textContent = "";
     if (!entry.scores && window.KDMemoryCharts) {
-      window.KDMemoryCharts.mount(panels[0], date, memoryData + "spot-history.json" + freshness);
+      window.KDMemoryCharts.mount(panels[0], date, memoryData + "spot-history.json" + freshness,
+        memoryData + "weekly-reference.json" + freshness);
     }
   } catch {
     if (pending === request) status.textContent = "이 기준일의 보고서를 열 수 없습니다.";
