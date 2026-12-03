@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import sys
 import tempfile
@@ -22,9 +23,20 @@ ARCHIVE_DATE = "2026-11-18"
 CHART_DAYS = 365
 TAIPEI = ZoneInfo("Asia/Taipei")
 SEOUL = ZoneInfo("Asia/Seoul")
-PRODUCTS = {
-    "DRAM Spot Price": {"DDR5 16Gb (2Gx8) 4800/5600": "DRAM", "DDR4 8Gb (1Gx8) 3200": "DRAM"},
-    "Wafer Spot Price": {"512Gb TLC": "NAND", "256Gb TLC": "NAND"},
+SPOT_PRODUCTS = {
+    "DRAM Spot Price": {"DDR5 16Gb (2Gx8) 4800/5600": "DRAM 현물", "DDR4 8Gb (1Gx8) 3200": "DRAM 현물"},
+    "Wafer Spot Price": {"512Gb TLC": "NAND 웨이퍼 현물", "256Gb TLC": "NAND 웨이퍼 현물"},
+    "Module Spot Price": {"DDR5 UDIMM 16GB 4800/5600": "DRAM 모듈 현물", "DDR5 RDIMM 32GB 4800/5600": "DRAM 모듈 현물"},
+    "Flash Spot Price": {"MLC 64Gb 8GBx8": "NAND 칩 현물"},
+}
+CONTRACT_PRODUCTS = {
+    "DDR4 16GB SO-DIMM": "DRAM 고정거래가",
+    "DDR5 8GB SO-DIMM": "DRAM 고정거래가",
+    "NAND 128Gb 16Gx8 MLC": "NAND 고정거래가",
+}
+CONTRACT_PAGES = {
+    "DRAM 고정거래가": "https://www.trendforce.com/price/dram/dram_contract",
+    "NAND 고정거래가": "https://www.trendforce.com/price/flash/flash_contract",
 }
 
 # Starting observations transcribed from the archived November 18 report.
@@ -39,12 +51,12 @@ SEED = {
 def read_quotes(html, now):
     soup = BeautifulSoup(html, "html.parser")
     groups = {}
-    for body in soup.select("#tb_NationalDramSpotPrice, #tb_ModuleSpotPrice"):
+    for body in soup.select("#tb_NationalDramSpotPrice, #tb_ModuleSpotPrice, #tb_NationalFlashSpotPrice"):
         clock = body.find_parent("table").find_previous("span", class_="tab_time")
         if clock is None:
             continue
         heading = clock.find_parent("table").get_text(" ", strip=True).split("Last Update", 1)[0].strip()
-        if heading not in PRODUCTS:
+        if heading not in SPOT_PRODUCTS:
             continue
         try:
             stamp = re.search(r"([A-Za-z]{3})\s*\.?\s*(\d{1,2})\s+(\d{4})\s+(\d{2}:\d{2})\s*\(GMT\+8\)",
@@ -60,10 +72,10 @@ def read_quotes(html, now):
                     for row in body.find_all("tr", recursive=False)]
             headers, *rows = rows
             average = headers.index("Session Average")
-            change = headers.index("Session Change" if heading == "DRAM Spot Price" else "Average Change")
+            change = headers.index("Session Change" if heading in ("DRAM Spot Price", "Flash Spot Price") else "Average Change")
             values = {}
             for row in rows:
-                if not row or row[0] not in PRODUCTS[heading]:
+                if not row or row[0] not in SPOT_PRODUCTS[heading]:
                     continue
                 price = row[average].replace(",", "")
                 fluctuation = row[change].removesuffix("%").strip()
@@ -73,12 +85,30 @@ def read_quotes(html, now):
                     raise ValueError(f"invalid change for {row[0]}")
                 values[row[0]] = (observed.isoformat(timespec="minutes")[:16],
                                   {"usd": float(price), "change": float(fluctuation)})
-            if set(values) != set(PRODUCTS[heading]):
+            if set(values) != set(SPOT_PRODUCTS[heading]):
                 raise ValueError("missing product")
             groups[heading] = values
         except (ValueError, IndexError) as error:
             print(f"{heading}: {error}", file=sys.stderr)
     return groups
+
+
+
+def read_contract_quotes(path, now):
+    if path is None:
+        return {}
+    entries = json.loads(path.read_text(encoding="utf-8"))
+    result = {}
+    for item, row in entries.items():
+        market = CONTRACT_PRODUCTS.get(item)
+        stamp, price, change = row["observed"], row["usd"], row["change"]
+        if (not market or row["source"] != CONTRACT_PAGES[market] or
+                not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}", stamp) or
+                datetime.fromisoformat(stamp).replace(tzinfo=TAIPEI) > now or
+                not math.isfinite(price) or price <= 0 or not math.isfinite(change)):
+            raise ValueError(f"invalid public contract quote: {item}")
+        result[item] = (stamp, {"usd": price, "change": change, "source": row["source"]})
+    return result
 
 
 def write_atomic(path, content):
@@ -106,7 +136,7 @@ def make_chart(history, day):
     from matplotlib import pyplot as plt
 
     figure, axes = plt.subplots(2, 1, figsize=(10, 6), sharex=True, layout="constrained")
-    for ax, (heading, products) in zip(axes, PRODUCTS.items()):
+    for ax, (heading, products) in zip(axes, SPOT_PRODUCTS.items()):
         for color, item in zip(("#275ea6", "#ad580b"), products):
             points = chart_points(history, item, day)
             if not points:
@@ -135,23 +165,27 @@ def make_report(history, now, new_products):
     day = now.date().isoformat()
     label = f"{day} {now:%H:%M} KST"
     rows = []
-    for heading, products in PRODUCTS.items():
+    for heading, products in (*SPOT_PRODUCTS.items(), ("Contract Price", CONTRACT_PRODUCTS)):
         for item, market in products.items():
+            if not history.get(item):
+                continue
             stamp = max(history[item])
             quote = history[item][stamp]
             change = quote["change"]
             css = "change-down" if change < 0 else "change-up" if change > 0 else "change-flat"
             if quote.get("source") and "T" not in stamp:
                 comparison = "공개 주간 자료 대비"
+            elif heading in ("DRAM Spot Price", "Flash Spot Price"):
+                comparison = "직전 세션 대비"
             else:
-                comparison = "직전 세션 대비" if heading == "DRAM Spot Price" else "원문 Average Change"
+                comparison = "원문 Average Change"
             timestamp = stamp + "+08:00" if "T" in stamp else stamp
             observed = f'<time datetime="{timestamp}">{stamp.replace("T", " ")}</time>'
             if source := quote.get("source"):
                 observed = f'<a href="{escape(source, quote=True)}" target="_blank" rel="noopener">{observed}</a>'
             rows.append(
                 f'<tr><td>{escape(item)}</td><td data-label="시장">{market}</td>'
-                f'<td data-label="평균 호가" class="number">${quote["usd"]:.3f}</td>'
+                f'<td data-label="평균 가격" class="number">${quote["usd"]:.3f}</td>'
                 f'<td data-label="등락률" class="{css}">{change:+.2f}%'
                 f'<small class="price-detail">{comparison}</small></td>'
                 f'<td data-label="관측일·시각">{observed}</td></tr>'
@@ -161,9 +195,9 @@ def make_report(history, now, new_products):
     start = (now.date() - timedelta(days=CHART_DAYS)).isoformat()
     return {
         "date": day,
-        "headline": "DRAM·NAND 공개 현물가 업데이트",
+        "headline": "메모리 공개 가격 업데이트",
         "asof": f"확인 시각 {label}",
-        "summary": f"새로 기록한 품목은 {escape(names)}입니다. 표에는 각 품목의 마지막 공개 평균 호가와 관측 시각을 표시합니다.",
+        "summary": f"새로 기록한 품목은 {escape(names)}입니다. 표에는 각 품목의 최근 공개 가격과 공시 시각을 표시합니다.",
         "scores": "",
         "panels": {
             "overview": '<div class="section"><h3 class="section-title">최근 1년 공개 현물가</h3>'
@@ -172,17 +206,19 @@ def make_report(history, now, new_products):
             f'<img src="{image}" width="1600" height="960" alt="DRAM과 NAND 웨이퍼의 공개 현물 평균 호가, 달러 단위"></div>'
             '<figcaption class="chart-caption">점은 실제 관측값입니다. 21일을 넘는 관측 공백은 선을 끊었습니다. '
             f'<a href="{image}" target="_blank" rel="noopener">원본 차트 열기</a></figcaption></figure></div>'
-            '<div class="section"><h3 class="section-title">품목별 최신 공개 현물가</h3>'
+            '<div class="section"><h3 class="section-title">품목별 최신 공개 가격</h3>'
             '<p class="section-note">미국 달러 · 관측 시각은 GMT+8</p><div class="price-table-wrap"><table>'
-            '<thead><tr><th scope="col">품목</th><th scope="col">시장</th><th scope="col">평균 호가</th>'
+            '<thead><tr><th scope="col">품목</th><th scope="col">시장</th><th scope="col">평균 가격</th>'
             '<th scope="col">등락률·기준</th><th scope="col">관측일·시각</th></tr></thead><tbody>'
             + "".join(rows) + "</tbody></table></div></div>",
             "drivers": '<div class="section"><h3 class="section-title">현물가 해석 범위</h3>'
-            '<div class="report-body"><p>표는 공개 현물 평균 호가의 변화입니다. 서버용 계약가격, 거래량, HBM 공급 상황은 각각 별도의 자료로 판단해야 합니다.</p>'
+            '<div class="report-body"><p>현물가, 모듈 현물가, 고정거래가는 각 가격표와 공시 주기가 다릅니다. 품목별 관측일을 함께 표시합니다.</p>'
             f'<p><a href="?date={ARCHIVE_DATE}">2026년 11월 18일 업황 점수와 판단 근거</a></p></div></div>',
             "sources": '<div class="section"><h3 class="section-title">공개 원문</h3><div class="report-body">'
-            f'<p><a href="{SOURCE}" target="_blank" rel="noopener">DRAMeXchange의 DRAM Spot Price 및 Wafer Spot Price</a></p>'
-            '<p>공개 가격표의 평균 호가, 가격표 보관본, TrendForce 주간 발표의 동일 규격 관측값을 기록합니다. 날짜는 원문에 명시된 가격 관측일입니다.</p>'
+            f'<p><a href="{SOURCE}" target="_blank" rel="noopener">TrendForce DRAMeXchange 현물 가격표</a></p>'
+            f'<p><a href="{CONTRACT_PAGES["DRAM 고정거래가"]}">TrendForce DRAM 고정거래가</a> · '
+            f'<a href="{CONTRACT_PAGES["NAND 고정거래가"]}">TrendForce NAND 고정거래가</a></p>'
+            '<p>원문에 공개된 품목별 평균 가격과 관측일을 기록합니다. 회원 전용 새 가격의 수치를 확인할 수 없으면 마지막 공개값을 유지합니다.</p>'
             '<p><a href="data/industry/memory/spot-history.json">관측값과 개별 출처(JSON)</a></p>'
             '<p><a href="https://stockeasy.intellio.kr/market-analysis?tab=commodity" target="_blank" rel="noopener">스탁이지 원자재·메모리 차트 보기</a></p></div></div>',
         },
@@ -190,25 +226,25 @@ def make_report(history, now, new_products):
     }
 
 
-def update(output, now, html):
+def update(output, now, html, contracts=None):
     path = output / "spot-history.json"
     history = json.loads(path.read_text(encoding="utf-8")) if path.exists() else SEED
     groups = read_quotes(html, now)
-    if not groups:
+    if not groups and not contracts:
         raise ValueError("DRAM과 NAND 공개 가격을 모두 확인할 수 없습니다.")
-    for heading in set(PRODUCTS) - set(groups):
+    for heading in set(SPOT_PRODUCTS) - set(groups):
         print(f"{heading}: 기존 관측값을 유지합니다.", file=sys.stderr)
 
     changed = set()
-    for group in groups.values():
+    for group in (*groups.values(), contracts or {}):
         for item, (stamp, quote) in group.items():
+            records = history.setdefault(item, {})
             # A cached page must not displace a newer published observation.
-            latest = max(history[item])
-            if stamp >= latest and history[item].get(stamp) != quote:
-                history[item][stamp] = quote
+            if stamp >= max(records, default="") and records.get(stamp) != quote:
+                records[stamp] = quote
                 changed.add(item)
     if not changed:
-        print("새로 공개된 현물가 관측값이 없습니다.")
+        print("새로 공개된 메모리 가격 관측값이 없습니다.")
         return False
 
     day = now.date().isoformat()
@@ -220,19 +256,21 @@ def update(output, now, html):
                  f"{json.dumps(entry, ensure_ascii=False, indent=2)};\n")
     write_atomic(path, json.dumps(history, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
     write_atomic(output / "dates.js", f"window.KD_MEMORY_REPORT_DATES = {json.dumps(dates)};\n")
-    print(f"{day}: {len(changed)}개 품목의 공개 현물가를 기록했습니다.")
+    print(f"{day}: {len(changed)}개 품목의 공개 메모리 가격을 기록했습니다.")
     return True
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=OUTPUT)
+    parser.add_argument("--contract-quotes", type=Path, help="공개 TrendForce 고정거래가 확인 결과 JSON")
     args = parser.parse_args()
     response = requests.get(SOURCE, timeout=20)
     response.raise_for_status()
     now = datetime.now(SEOUL)
     args.output.mkdir(parents=True, exist_ok=True)
-    update(args.output, now, response.text)
+    contracts = read_contract_quotes(args.contract_quotes, now)
+    update(args.output, now, response.text, contracts)
 
 
 if __name__ == "__main__":

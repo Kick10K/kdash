@@ -95,7 +95,7 @@ function showFromUrl() {
 
 async function initReports() {
   try {
-    await loadMemoryScript("dates.js");
+    if (!window.KD_MEMORY_REPORT_DATES) await loadMemoryScript("dates.js");
     dates = [...new Set(window.KD_MEMORY_REPORT_DATES || [])].sort().reverse();
     if (!dates.length) {
       status.textContent = "저장된 보고서가 없습니다.";
@@ -116,4 +116,8 @@ async function initReports() {
   }
 }
 
+window.KDMemoryImport?.bind(() => {
+  const date = datePicker.value;
+  if (dates.includes(date)) showReport(date);
+});
 initReports();

@@ -7,6 +7,12 @@ window.KDMemoryCharts = (() => {
     ["DDR5 16Gb (2Gx8) 4800/5600", "DRAM 현물", "#8b68d4"],
     ["512Gb TLC", "NAND 웨이퍼 현물", "#169590"],
     ["256Gb TLC", "NAND 웨이퍼 현물", "#bc7737"],
+    ["DDR4 16GB SO-DIMM", "DRAM 고정거래가", "#907341"],
+    ["DDR5 8GB SO-DIMM", "DRAM 고정거래가", "#b07244"],
+    ["MLC 64Gb 8GBx8", "NAND 칩 현물", "#258595"],
+    ["NAND 128Gb 16Gx8 MLC", "NAND 고정거래가", "#32966f"],
+    ["DDR5 UDIMM 16GB 4800/5600", "DRAM 모듈 현물", "#487bb2"],
+    ["DDR5 RDIMM 32GB 4800/5600", "DRAM 모듈 현물", "#9564a2"],
   ];
   const coin = usd => "$" + usd.toFixed(3);
   const percent = change => `${change > 0 ? "+" : ""}${change.toFixed(1)}%`;
@@ -40,8 +46,11 @@ window.KDMemoryCharts = (() => {
     return [...daily.values()];
   }
 
-  function makeCard(label, group, color, points, through, region) {
-    const latest = points.at(-1);
+  function makeCard(label, group, color, verified, imported, through, region) {
+    const points = imported.length ? imported : verified;
+    const publicLatest = verified.at(-1);
+    const latest = publicLatest && publicLatest.x >= points.at(-1).x ? publicLatest : points.at(-1);
+    const comparisonLatest = points.at(-1);
     const card = create("article", "memory-card");
     const heading = create("div", "memory-card-heading");
     heading.append(create("p", "memory-category", group), create("h4", "", label));
@@ -51,25 +60,30 @@ window.KDMemoryCharts = (() => {
       const change = (latest.change > 0 ? "+" : "") + latest.change.toFixed(2) + "%";
       headline.append(create("span", latest.change < 0 ? "change-down" : "change-up", change));
     }
-    headline.append(create("time", "memory-category", iso(latest.x)));
+    headline.append(create("time", "memory-category", iso(latest.x)),
+      create("span", "memory-category", latest === publicLatest ? "공개 확인값" : "CSV 기준"));
     heading.append(headline);
     const plot = create("div", "memory-plot");
     const canvas = create("canvas");
     canvas.setAttribute("role", "img");
-    canvas.setAttribute("aria-label", label + " 현물가. 미국 달러");
+    canvas.setAttribute("aria-label", label + " 가격. 미국 달러");
     plot.append(canvas);
     const context = create("p", "memory-chart-note");
     const stats = create("dl", "memory-stats");
     const lowHigh = create("p", "memory-chart-note");
-    card.append(heading, plot, context, stats, lowHigh);
+    card.append(heading, plot, context);
+    if (imported.length) {
+      card.append(create("p", "memory-chart-note", `기간 등락률·범위는 CSV 기준 · 마지막 ${iso(comparisonLatest.x)}`));
+    }
+    card.append(stats, lowHigh);
     region.append(card);
 
     for (const [name, target, tolerance] of [
-      ["1주", latest.x - 7 * dayMs, 2], ["1개월", monthsBefore(latest.x, 1), 7],
-      ["3개월", monthsBefore(latest.x, 3), 14], ["1년", monthsBefore(latest.x, 12), 14],
+      ["1주", comparisonLatest.x - 7 * dayMs, 2], ["1개월", monthsBefore(comparisonLatest.x, 1), 7],
+      ["3개월", monthsBefore(comparisonLatest.x, 3), 14], ["1년", monthsBefore(comparisonLatest.x, 12), 14],
     ]) {
       const previous = points.filter(point => point.x <= target && target - point.x <= tolerance * dayMs).at(-1);
-      const change = previous ? (latest.y / previous.y - 1) * 100 : null;
+      const change = previous ? (comparisonLatest.y / previous.y - 1) * 100 : null;
       const stat = create("div");
       stat.append(create("dt", "", previous && previous.x !== target ? "약 " + name : name), create("dd", change === null ? "" : change < 0 ? "change-down" : "change-up",
         change === null ? "—" : percent(change)));
@@ -81,7 +95,7 @@ window.KDMemoryCharts = (() => {
     if (recent.length) {
       const low = Math.min(...recent.map(point => point.y));
       const high = Math.max(...recent.map(point => point.y));
-      lowHigh.textContent = `1년 관측 범위 ${coin(low)}~${coin(high)} · 관측 고점 대비 ${percent((latest.y / high - 1) * 100)}`;
+      lowHigh.textContent = `1년 관측 범위 ${coin(low)}~${coin(high)} · 관측 고점 대비 ${percent((comparisonLatest.y / high - 1) * 100)}`;
     }
 
     const muted = getComputedStyle(region).getPropertyValue("--muted").trim();
@@ -90,10 +104,21 @@ window.KDMemoryCharts = (() => {
     return months => {
       const start = monthsBefore(through, months);
       const visible = points.filter(point => point.x >= start);
-      context.textContent = `${iso(start)}~${iso(through)} · 관측 ${visible.length}개`;
-      const data = [{label, data: visible, borderColor: color, backgroundColor: color, pointRadius: 2.6,
-        pointHitRadius: 14, borderWidth: 2,
-        segment: {borderColor: ({p0, p1}) => p1.parsed.x - p0.parsed.x > 21 * dayMs ? "transparent" : color}}];
+      const verifiedVisible = verified.filter(point => point.x >= start);
+      const importedVisible = imported.filter(point => point.x >= start);
+      context.textContent = `${iso(start)}~${iso(through)} · 공개 ${verifiedVisible.length}개` +
+        (imported.length ? ` · CSV ${importedVisible.length}개` : "");
+      const gapColor = ({p0, p1}) => p1.parsed.x - p0.parsed.x > 21 * dayMs ? "transparent" : color;
+      const data = [];
+      if (importedVisible.length) {
+        data.push({label: "사용자 CSV", data: importedVisible, borderColor: color, backgroundColor: color,
+          pointRadius: 1.4, pointHitRadius: 12, borderWidth: 2, borderDash: [5, 3], segment: {borderColor: gapColor}});
+      }
+      if (verifiedVisible.length) {
+        data.push({label: "공개 확인값", data: verifiedVisible, borderColor: color, backgroundColor: color,
+          pointRadius: 2.6, pointHitRadius: 14, borderWidth: 2, showLine: !importedVisible.length,
+          segment: {borderColor: gapColor}});
+      }
       if (chart) {
         chart.data.datasets = data;
         chart.options.scales.x.min = start;
@@ -107,7 +132,7 @@ window.KDMemoryCharts = (() => {
           interaction: {mode: "nearest", axis: "x", intersect: false},
           plugins: {legend: {display: false}, tooltip: {callbacks: {
             title: items => iso(items[0].parsed.x),
-            label: item => coin(item.parsed.y),
+            label: item => item.dataset.label + " " + coin(item.parsed.y),
           }}},
           scales: {
             x: {type: "linear", min: start, max: through, grid: {display: false},
@@ -133,7 +158,7 @@ window.KDMemoryCharts = (() => {
     const target = {};
     active = target;
     try {
-      request ??= fetch(url).then(response => {
+      request ??= window.KD_MEMORY_SPOT_HISTORY ? Promise.resolve(window.KD_MEMORY_SPOT_HISTORY) : fetch(url).then(response => {
         if (!response.ok) throw new Error("관측값 로딩 실패");
         return response.json();
       }).catch(error => { request = null; throw error; });
@@ -143,14 +168,17 @@ window.KDMemoryCharts = (() => {
       const wrapper = create("div", "memory-chart-wrap");
       const toolbar = create("div", "memory-periods");
       toolbar.setAttribute("role", "group");
-      toolbar.setAttribute("aria-label", "현물가 차트 기간");
+      toolbar.setAttribute("aria-label", "메모리 가격 차트 기간");
       const grid = create("div", "memory-chart-grid");
       wrapper.append(toolbar, grid);
       fallback.before(wrapper);
       target.wrapper = wrapper;
-      const draw = products.flatMap(([label, group, color]) => {
-        const points = pointsFor(history[label] || {}, through);
-        return points.length ? [makeCard(label, group, color, points, through, grid)] : [];
+      const local = new Map((window.KDMemoryImport?.entries() || []).map(entry => [entry[0], entry]));
+      const available = products.concat([...local.values()].filter(entry => !products.some(product => product[0] === entry[0])));
+      const draw = available.flatMap(([label, group, color]) => {
+        const verified = pointsFor(history[label] || {}, through);
+        const imported = pointsFor(local.get(label)?.[3] || {}, through);
+        return verified.length || imported.length ? [makeCard(label, group, color, verified, imported, through, grid)] : [];
       });
       if (!draw.length) { wrapper.remove(); return; }
       for (const [period, label] of [[3, "3개월"], [12, "1년"]]) {
@@ -164,10 +192,10 @@ window.KDMemoryCharts = (() => {
         toolbar.append(button);
       }
       draw.forEach(render => render(12));
-      wrapper.append(create("p", "memory-chart-note", "선은 확인한 관측값을 연결합니다. 21일을 넘는 공백은 끊고, 기간 등락률 아래에 비교 관측일을 표시합니다."));
+      wrapper.append(create("p", "memory-chart-note", "점선은 불러온 CSV, 점은 공개 확인값입니다. 21일을 넘는 공백은 선을 끊고, 등락률 아래에 비교 기준일을 표시합니다."));
       const original = fallback.querySelector(".chart-caption a");
       if (original) wrapper.append(original.cloneNode(true));
-      fallback.parentElement.querySelector(".section-title").textContent = "메모리 현물가 추이";
+      fallback.parentElement.querySelector(".section-title").textContent = "메모리 가격 추이";
       fallback.hidden = true;
     } catch {
       if (active === target) {
