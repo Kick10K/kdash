@@ -167,7 +167,13 @@ details.crit summary{cursor:pointer;font-weight:600}
 }
 @media(max-width:340px){.etf-trend-grid{grid-template-columns:1fr}}
 .rotation{margin-top:16px}
+#sectorRotation{scroll-margin-top:130px}
 .rotation-controls,.sim-controls{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.rotation-sell{margin:12px 0 16px;padding:12px;background:var(--panel2);border:1px solid var(--line);border-radius:var(--r);scroll-margin-top:130px}
+.rotation-sell .tw{max-height:310px;overflow:auto}
+.rotation-sell th,.rotation-sell td{padding:6px 8px}
+.rotation-sell tbody th{position:static;background:transparent;color:var(--fg)}
+.rotation-sell label{display:inline-flex;align-items:center;gap:5px;font-size:12px;white-space:nowrap}
 .sector-card{width:100%;text-align:left;cursor:pointer}
 .sector-card:hover,.sector-card[aria-expanded="true"]{border-color:var(--accent)}
 .sector-card-detail{margin-top:12px;scroll-margin-top:130px}
@@ -357,7 +363,8 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
 
   <!-- ================= 섹터 ================= -->
   <section class="sec" id="sector">
-    <div class="sh"><h2>섹터 순위 · 패턴</h2><span class="meta">대표주(시총 상위 최대 12종목) 동일가중 · 시장 대비 초과수익 기준</span></div>
+    <div class="sh"><h2>섹터 순위 · 패턴</h2><span class="meta">대표주(시총 상위 최대 12종목) 동일가중 · 시장 대비 초과수익 기준</span>
+      <button type="button" class="ib" id="jumpRotationSell">외국인·기관 순매도 보기</button></div>
     <section class="panel" id="etfTrends" aria-labelledby="etfTrendTitle">
       <div class="sh">
         <div><h3 id="etfTrendTitle">업종 ETF 추세</h3><div class="sub" id="etfTrendMeta" aria-live="polite"></div></div>
@@ -419,6 +426,18 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
           <button type="button" class="on" data-value="middle" aria-pressed="true">중분류</button>
         </div>
       </div>
+      <section class="rotation-sell" id="rotationSell" aria-labelledby="rotationSellTitle" tabindex="-1">
+        <div class="sh">
+          <div><h3 id="rotationSellTitle">외국인·기관 순매도 섹터</h3><div class="sub" id="rotationSellMeta" role="status"></div></div>
+          <label><input id="rotationSellJoint" type="checkbox"> 동반 순매도만 보기</label>
+        </div>
+        <div class="tw" id="rotationSellResults" hidden><table>
+          <thead><tr><th scope="col" class="l">섹터</th><th scope="col">외국인</th><th scope="col">기관 전체</th><th scope="col">구분</th></tr></thead>
+          <tbody id="rotationSellRows"></tbody></table></div>
+        <details class="crit"><summary>점검 기준</summary>
+          <p>선택한 시장·기간·분류에서 실제 순매도가 잡힌 섹터를 표시합니다. 외국인과 기관 전체의 순매수대금이 모두 음수이면 동반 순매도로 우선 표시합니다. 각 구분 안에서는 순매도한 주체의 순매도액 합계가 큰 순입니다. 5·20거래일은 해당 기간 합계입니다.</p>
+        </details>
+      </section>
       <div class="rotation-controls">
         <div class="seg" id="rotationBasis" role="group" aria-label="섹터 수급 표시 기준">
           <button type="button" data-value="actual" class="on" aria-pressed="true">실제 수급</button>
@@ -1116,6 +1135,45 @@ function groupedRotation(middle){
   }
   return [...groups.values()];
 }
+function sectorSellRows(foreign,institution,level){
+  const rows=source=>level==="major"?groupedRotation(source):source;
+  const institutions=new Map(rows(institution).map(r=>[r.sector,r.actual]));
+  return rows(foreign).flatMap(({sector,actual})=>{
+    const net=institutions.get(sector);
+    if(sector==="미분류 종목"||sector==="기타 업종"||!Number.isFinite(net)||!Number.isFinite(actual))return [];
+    const sellers=Number(actual<0)+Number(net<0);
+    if(!sellers)return [];
+    return [{sector,foreign:actual,institution:net,sellers,sellAmount:-Math.min(0,actual)-Math.min(0,net)}];
+  }).sort((a,b)=>b.sellers-a.sellers||b.sellAmount-a.sellAmount||a.sector.localeCompare(b.sector,"ko"));
+}
+function renderSectorSell(){
+  const {rotationMarket:market,rotationPeriod:days,rotationLevel:level}=st;
+  const period=st.D.sector_rotation_windows?.[days];
+  const foreign=period?.investors?.foreign?.[market],institution=period?.investors?.institution?.[market];
+  const meta=$("#rotationSellMeta"),results=$("#rotationSellResults");
+  const dates=period?.from&&period.from!==st.D.date?`${period.from}~${st.D.date}`:st.D.date;
+  const scope=`${market==="KS"?"코스피":"코스닥"} · ${level==="major"?"대분류":"중분류"} · ${dates} · ${days==="1"?"당일":days+"거래일 누적"}`;
+  results.hidden=true;
+  if(!foreign?.length||!institution?.length){
+    meta.textContent=scope+" · 외국인·기관 수급 자료 부족";
+    return;
+  }
+  const all=sectorSellRows(foreign,institution,level),joint=all.filter(r=>r.sellers===2);
+  const rows=$("#rotationSellJoint").checked?joint:all;
+  meta.textContent=scope+` · 동반 ${joint.length}개 / 한쪽 ${all.length-joint.length}개`+
+    (rows.length?" · 실제 순매수대금(억원)":" · 조건에 맞는 섹터 없음");
+  const netCell=amount=>`<td class="${cls(amount)}">${amount>0?"+":""}${rotationAmount(amount,2)}</td>`;
+  $("#rotationSellRows").innerHTML=rows.map(r=>`<tr>
+    <th scope="row" class="l">${esc(r.sector)}</th>${netCell(r.foreign)}${netCell(r.institution)}
+    <td><span class="chip ${r.sellers===2?"c-risk":""}">${r.sellers===2?"동반 순매도":r.foreign<0?"외국인 순매도":"기관 순매도"}</span></td>
+  </tr>`).join("");
+  results.hidden=!rows.length;
+}
+$("#rotationSellJoint").addEventListener("change",renderSectorSell);
+$("#jumpRotationSell").addEventListener("click",()=>{
+  $("#rotationSell").focus({preventScroll:true});
+  $("#sectorRotation").scrollIntoView();
+});
 function loadRotationStocks(date){
   if(!rotationStockLoads.has(date)){
     rotationStockLoads.set(date,loadScript(st.src+"rotation-stocks/"+date+".js")
@@ -1235,6 +1293,7 @@ $("#sectorRotation").addEventListener("click",e=>{
 });
 
 function renderSectorRotation(){
+  renderSectorSell();
   closeRotationDetail();
   rotationContext=null;
   const period=st.D.sector_rotation_windows?.[st.rotationPeriod];
