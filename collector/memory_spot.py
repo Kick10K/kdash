@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "docs" / "data" / "industry" / "memory"
 SOURCE = "https://www.dramexchange.com/"
 ARCHIVE_DATE = "2026-11-18"
+CHART_DAYS = 365
 TAIPEI = ZoneInfo("Asia/Taipei")
 SEOUL = ZoneInfo("Asia/Seoul")
 PRODUCTS = {
@@ -88,6 +89,14 @@ def write_atomic(path, content):
     temporary.replace(path)
 
 
+def chart_points(history, item, day):
+    cutoff = (day - timedelta(days=CHART_DAYS)).isoformat()
+    # Use the last published observation on days with more than one captured session.
+    daily = {stamp[:10]: quote["usd"] for stamp, quote in sorted(history[item].items())
+             if cutoff <= stamp[:10] <= day.isoformat()}
+    return [(date.fromisoformat(day_key), price) for day_key, price in daily.items()]
+
+
 def make_chart(history, day):
     from io import BytesIO
 
@@ -96,23 +105,25 @@ def make_chart(history, day):
     import matplotlib.dates as mdates
     from matplotlib import pyplot as plt
 
-    figure, axes = plt.subplots(2, 1, figsize=(9, 5.5), sharex=True, layout="constrained")
-    cutoff = day - timedelta(days=183)
+    figure, axes = plt.subplots(2, 1, figsize=(10, 6), sharex=True, layout="constrained")
     for ax, (heading, products) in zip(axes, PRODUCTS.items()):
-        for item in products:
-            points = [(datetime.fromisoformat(stamp), quote["usd"])
-                      for stamp, quote in sorted(history[item].items())
-                      if cutoff.isoformat() <= stamp[:10] <= day.isoformat()]
-            if points:
-                dates, prices = zip(*points)
-                ax.scatter(dates, prices, s=22, label=item)
+        for color, item in zip(("#275ea6", "#ad580b"), products):
+            points = chart_points(history, item, day)
+            if not points:
+                continue
+            dates, prices = zip(*points)
+            ax.scatter(dates, prices, color=color, s=19, zorder=3, label=f"{item} ({len(points)})")
+            for (left_date, left_price), (right_date, right_price) in zip(points, points[1:]):
+                if (right_date - left_date).days <= 21:
+                    ax.plot([left_date, right_date], [left_price, right_price], color=color, alpha=.78)
         ax.set_ylabel("USD")
-        ax.set_title(heading, loc="left", fontsize=10)
-        ax.legend(loc="best", fontsize=8, frameon=False)
+        ax.set_title(heading, loc="left", fontsize=11, fontweight="bold")
+        ax.legend(loc="upper left", fontsize=8, frameon=False)
         ax.grid(axis="y", alpha=.25)
-    locator = mdates.AutoDateLocator(minticks=3, maxticks=7)
-    axes[-1].xaxis.set_major_locator(locator)
-    axes[-1].xaxis.set_major_formatter(mdates.DateFormatter("%m-%d"))
+        ax.spines[["top", "right"]].set_visible(False)
+    axes[-1].set_xlim(day - timedelta(days=CHART_DAYS + 3), day + timedelta(days=3))
+    axes[-1].xaxis.set_major_locator(mdates.MonthLocator(interval=2))
+    axes[-1].xaxis.set_major_formatter(mdates.DateFormatter("%Y-%m"))
     axes[-1].set_xlabel("Observation date (GMT+8)")
     buffer = BytesIO()
     figure.savefig(buffer, format="png", dpi=160)
@@ -130,16 +141,24 @@ def make_report(history, now, new_products):
             quote = history[item][stamp]
             change = quote["change"]
             css = "change-down" if change < 0 else "change-up" if change > 0 else "change-flat"
-            comparison = "직전 세션 대비" if heading == "DRAM Spot Price" else "원문 Average Change"
+            if quote.get("source") and "T" not in stamp:
+                comparison = "공개 주간 자료 대비"
+            else:
+                comparison = "직전 세션 대비" if heading == "DRAM Spot Price" else "원문 Average Change"
+            timestamp = stamp + "+08:00" if "T" in stamp else stamp
+            observed = f'<time datetime="{timestamp}">{stamp.replace("T", " ")}</time>'
+            if source := quote.get("source"):
+                observed = f'<a href="{escape(source, quote=True)}" target="_blank" rel="noopener">{observed}</a>'
             rows.append(
                 f'<tr><td>{escape(item)}</td><td data-label="시장">{market}</td>'
                 f'<td data-label="평균 호가" class="number">${quote["usd"]:.3f}</td>'
                 f'<td data-label="등락률" class="{css}">{change:+.2f}%'
                 f'<small class="price-detail">{comparison}</small></td>'
-                f'<td data-label="관측 시각"><time datetime="{stamp}+08:00">{stamp.replace("T", " ")}</time></td></tr>'
+                f'<td data-label="관측일·시각">{observed}</td></tr>'
             )
     image = f"data/industry/memory/{day}-prices.png"
     names = ", ".join(sorted(new_products))
+    start = (now.date() - timedelta(days=CHART_DAYS)).isoformat()
     return {
         "date": day,
         "headline": "DRAM·NAND 공개 현물가 업데이트",
@@ -147,22 +166,25 @@ def make_report(history, now, new_products):
         "summary": f"새로 기록한 품목은 {escape(names)}입니다. 표에는 각 품목의 마지막 공개 평균 호가와 관측 시각을 표시합니다.",
         "scores": "",
         "panels": {
-            "overview": '<div class="section"><h3 class="section-title">최근 6개월 공개 현물가 관측 내역</h3>'
-            '<p class="section-note">트래커에 기록된 관측일의 평균 호가만 점으로 표시합니다.</p>'
+            "overview": '<div class="section"><h3 class="section-title">최근 1년 공개 현물가</h3>'
+            f'<p class="section-note">{start}~{day} · 미국 달러 · 같은 규격의 공개 가격표·주간 가격 발표에서 확인한 관측값입니다.</p>'
             f'<figure class="chart-frame"><div class="chart-scroll" role="region" aria-label="현물가 차트" tabindex="0">'
-            f'<img src="{image}" width="1440" height="880" alt="DRAM과 NAND 웨이퍼의 공개 현물 평균 호가, 달러 단위"></div>'
-            f'<figcaption class="chart-caption"><a href="{image}" target="_blank" rel="noopener">원본 차트 열기</a></figcaption></figure></div>'
+            f'<img src="{image}" width="1600" height="960" alt="DRAM과 NAND 웨이퍼의 공개 현물 평균 호가, 달러 단위"></div>'
+            '<figcaption class="chart-caption">점은 실제 관측값입니다. 21일을 넘는 관측 공백은 선을 끊었습니다. '
+            f'<a href="{image}" target="_blank" rel="noopener">원본 차트 열기</a></figcaption></figure></div>'
             '<div class="section"><h3 class="section-title">품목별 최신 공개 현물가</h3>'
             '<p class="section-note">미국 달러 · 관측 시각은 GMT+8</p><div class="price-table-wrap"><table>'
             '<thead><tr><th scope="col">품목</th><th scope="col">시장</th><th scope="col">평균 호가</th>'
-            '<th scope="col">등락률·기준</th><th scope="col">관측 시각</th></tr></thead><tbody>'
+            '<th scope="col">등락률·기준</th><th scope="col">관측일·시각</th></tr></thead><tbody>'
             + "".join(rows) + "</tbody></table></div></div>",
             "drivers": '<div class="section"><h3 class="section-title">현물가 해석 범위</h3>'
             '<div class="report-body"><p>표는 공개 현물 평균 호가의 변화입니다. 서버용 계약가격, 거래량, HBM 공급 상황은 각각 별도의 자료로 판단해야 합니다.</p>'
             f'<p><a href="?date={ARCHIVE_DATE}">2026년 11월 18일 업황 점수와 판단 근거</a></p></div></div>',
             "sources": '<div class="section"><h3 class="section-title">공개 원문</h3><div class="report-body">'
             f'<p><a href="{SOURCE}" target="_blank" rel="noopener">DRAMeXchange의 DRAM Spot Price 및 Wafer Spot Price</a></p>'
-            '<p>가격 원문의 Session Average와 등락률 열을 기록합니다. 품목별 원문 관측 시각을 보존합니다.</p></div></div>',
+            '<p>공개 가격표의 평균 호가, 가격표 보관본, TrendForce 주간 발표의 동일 규격 관측값을 기록합니다. 날짜는 원문에 명시된 가격 관측일입니다.</p>'
+            '<p><a href="data/industry/memory/spot-history.json">관측값과 개별 출처(JSON)</a></p>'
+            '<p><a href="https://stockeasy.intellio.kr/market-analysis?tab=commodity" target="_blank" rel="noopener">스탁이지 원자재·메모리 차트 보기</a></p></div></div>',
         },
         "footer": f"가격 확인 {label} · 새 공개 관측값이 있을 때 날짜별 기록을 추가합니다.",
     }
