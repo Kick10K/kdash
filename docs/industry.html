@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>메모리 산업 트래커 · kdash</title>
+  <link rel="stylesheet" href="market-nav.css">
+  <link rel="stylesheet" href="industry.css">
+  <script src="data/industry/memory/dates.js" defer></script>
+  <script src="industry.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <nav class="market-switch" aria-label="대시보드 페이지">
+        <a href="index.html">한국</a><a href="us.html">미국</a><a href="industry.html" aria-current="page">산업 트래커</a>
+      </nav>
+      <span class="site-name">기관 수급 레이더</span>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="page-heading">
+      <h1>메모리 산업 트래커</h1>
+      <label class="date-control">보고서 기준일
+        <select id="report-date" disabled></select>
+      </label>
+    </div>
+    <p id="report-status" role="status">저장된 보고서를 불러오는 중입니다.</p>
+    <noscript>보고서를 열려면 JavaScript를 활성화해 주세요.</noscript>
+    <article id="report" hidden aria-labelledby="report-headline">
+      <header class="report-heading">
+        <h2 id="report-headline"></h2>
+        <p id="report-asof"></p>
+      </header>
+      <section class="summary-band" aria-labelledby="summary-title">
+        <h3 id="summary-title">업황 요약</h3>
+        <div class="summary-text" id="report-summary"></div>
+      </section>
+      <section class="score-grid" id="report-scores" aria-label="업황 점수 · 5점 척도"></section>
+
+      <div class="tabbar" role="tablist" aria-label="보고서 보기">
+        <button class="tab" type="button" role="tab" aria-selected="true" aria-controls="overview" id="tab-overview">요약·가격</button>
+        <button class="tab" type="button" role="tab" aria-selected="false" aria-controls="drivers" id="tab-drivers" tabindex="-1">판단 근거</button>
+        <button class="tab" type="button" role="tab" aria-selected="false" aria-controls="sources" id="tab-sources" tabindex="-1">출처·신뢰도</button>
+      </div>
+      <section id="overview" role="tabpanel" aria-labelledby="tab-overview"></section>
+      <section id="drivers" role="tabpanel" aria-labelledby="tab-drivers" hidden></section>
+      <section id="sources" role="tabpanel" aria-labelledby="tab-sources" hidden></section>
+      <footer id="report-footer"></footer>
+    </article>
+  </main>
+</body>
+</html>
