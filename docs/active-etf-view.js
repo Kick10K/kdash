@@ -60,9 +60,28 @@ function createActiveEtfView({loadScript, stockLink, fN, esc}) {
   };
   const stockFrame = find("#activeEtfStockTable"), stockRows = find("#activeEtfStockRows");
   const detail = find("#activeEtfStockDetail"), detailTitle = find("#activeEtfStockTitle");
+  const detailMeta = find("#activeEtfStockDetailMeta");
   const coverage = find("#activeEtfCoverage"), single = find("#activeEtfIncludeSingle");
   let period = 5, view = "stocks", direction = "up", context, loading = null;
   let displayed = [], selectedButton = null;
+
+  const changeLabels = {up: "신규·확대 ETF", down: "제외·축소 ETF"};
+  const signedQuantity = value => (value > 0 ? "+" : "") + fN(value);
+  function changesInDirection(stock, side) {
+    const sign = side === "up" ? 1 : -1;
+    return stock.changes.filter(({row}) => sign * row.delta > 0)
+      .sort((a,b) => sign * (b.row.delta - a.row.delta));
+  }
+  function changeCount(stock, name, index, side) {
+    const tone = side === "up" ? "up" : "dn";
+    const count = stock[side];
+    if (!count) return "<td>0개</td>";
+    const preview = changesInDirection(stock, side).map(({fund,row}) =>
+      `${fund.name} · ${fN(row.first)} → ${fN(row.last)}주 (${signedQuantity(row.delta)}주)`).join("\n");
+    return `<td><button type="button" class="rotation-link ${tone}" data-stock-index="${index}" data-side="${side}"
+      title="${esc(preview)}" aria-label="${esc(`${name} ${changeLabels[side]} ${count}개 · 상세 보기`)}"
+      aria-expanded="false" aria-controls="activeEtfStockDetail">${count}개</button></td>`;
+  }
 
   function closeStock() {
     selectedButton?.setAttribute("aria-expanded", "false");
@@ -141,9 +160,11 @@ function createActiveEtfView({loadScript, stockLink, fN, esc}) {
     displayed = activeEtfStockChanges(comparisons).filter(stock => stock[direction] >= minimum)
       .sort((a,b) => b[direction]-a[direction] || a.ticker.localeCompare(b.ticker));
     meta.textContent = `${period}거래일 · ${samePeriod[0]} → ${samePeriod.at(-1)} · 비교 가능 ETF ${comparisons.length}/${data.funds.length}개`;
-    stockRows.innerHTML = displayed.map((stock,index) => `<tr>
-      <th scope="row" class="l"><button type="button" class="rotation-link" data-stock-index="${index}" aria-expanded="false" aria-controls="activeEtfStockDetail">${esc(data.names[stock.ticker] || stock.ticker)}</button>
-      <div class="code">${esc(stock.ticker)}</div></th><td class="up">${stock.up}개</td><td class="dn">${stock.down}개</td></tr>`).join("");
+    stockRows.innerHTML = displayed.map((stock,index) => {
+      const name = data.names[stock.ticker] || stock.ticker;
+      return `<tr><th scope="row" class="l"><button type="button" class="rotation-link" data-stock-index="${index}" aria-expanded="false" aria-controls="activeEtfStockDetail">${esc(name)}</button>
+        <div class="code">${esc(stock.ticker)}</div></th>${changeCount(stock,name,index,"up")}${changeCount(stock,name,index,"down")}</tr>`;
+    }).join("");
     stockFrame.hidden = !displayed.length;
     empty.hidden = Boolean(displayed.length);
     const label = direction === "up" ? "확대한" : "축소한";
@@ -155,7 +176,7 @@ function createActiveEtfView({loadScript, stockLink, fN, esc}) {
   function movementCells(row) {
     const [label, tone] = kinds[row.kind];
     const color = row.delta > 0 ? "up" : row.delta < 0 ? "dn" : "mut";
-    const delta = (row.delta > 0 ? "+" : "")+fN(row.delta);
+    const delta = signedQuantity(row.delta);
     const trace = `${period}거래일 편입 수량 추이 · ${row.values.map(value => fN(value)+"주").join(" → ")}`;
     return `<td class="l"><span class="chip ${tone}">${label}</span></td>
       <td><span>${row.first ? fN(row.first) : "–"} → ${row.last ? fN(row.last) : "–"}</span><div class="${color}">${delta}주</div></td>
@@ -192,10 +213,15 @@ function createActiveEtfView({loadScript, stockLink, fN, esc}) {
     closeStock();
     if (reopening) return;
     const stock = displayed[Number(button.dataset.stockIndex)];
+    const side = button.dataset.side;
+    const changes = side ? changesInDirection(stock, side) : stock.changes;
+    const end = context.dates.indexOf(context.date);
     selectedButton = button;
     button.setAttribute("aria-expanded", "true");
-    detailTitle.innerHTML = stockLink(window.KD_ACTIVE_ETF.names[stock.ticker],stock.ticker) + " · ETF별 편입 변화";
-    find("#activeEtfStockDetailRows").innerHTML = stock.changes.map(({row,fund,source}) =>
+    detailTitle.innerHTML = stockLink(window.KD_ACTIVE_ETF.names[stock.ticker],stock.ticker)
+      + " · " + (side ? changeLabels[side] : "ETF별 편입 변화");
+    detailMeta.textContent = `${context.dates[end-period]} → ${context.date} · ETF 1설정단위당`;
+    find("#activeEtfStockDetailRows").innerHTML = changes.map(({row,fund,source}) =>
       `<tr><th scope="row" class="l">${esc(fund.name)}<div class="code">${esc(source)}</div></th>${movementCells(row)}</tr>`).join("");
     detail.hidden = false;
     detailTitle.focus({preventScroll:true});
