@@ -151,7 +151,8 @@ def measure(bars: dict, dates: list[str]):
     }
 
 
-def draw_chart(path: Path, bars: dict, dates: list[str], *, compact=False):
+def draw_chart(path: Path, bars: dict, dates: list[str], *, compact=False,
+               sessions=SESSION_COUNT, lines=((50, "#17559d"), (150, "#a55e00"), (200, "#7439a1"))):
     from matplotlib.backends.backend_agg import FigureCanvasAgg
     from matplotlib.collections import LineCollection
     from matplotlib.figure import Figure
@@ -159,7 +160,7 @@ def draw_chart(path: Path, bars: dict, dates: list[str], *, compact=False):
     import numpy as np
 
     closes = np.array([bars.get(day, [np.nan] * 4)[3] for day in dates])
-    first = max(0, len(dates) - SESSION_COUNT)
+    first = max(0, len(dates) - sessions)
     indices = np.arange(first, len(dates))
     fig = Figure(figsize=(4.4, 3.15) if compact else (9, 3.75), dpi=145, facecolor="white")
     FigureCanvasAgg(fig)
@@ -176,7 +177,7 @@ def draw_chart(path: Path, bars: dict, dates: list[str], *, compact=False):
         ax.add_patch(Rectangle((x - .31, min(opened, close)), .62, max(abs(close-opened), close*.00035),
                                facecolor=color, linewidth=0, zorder=2))
     ax.add_collection(LineCollection([points for points, _ in ranges], colors=[c for _, c in ranges], linewidth=.67))
-    for period, color in ((50, "#17559d"), (150, "#a55e00"), (200, "#7439a1")):
+    for period, color in lines:
         line = [average(closes, period, i+1) if i+1 >= period else np.nan for i in indices]
         ax.plot(indices-first, line, color=color, linewidth=1.6, zorder=3)
     ticks = np.linspace(0, len(indices)-1, min(4 if compact else 6, len(indices)), dtype=int)
@@ -265,6 +266,9 @@ def main(cache_only=False):
             if bars:
                 histories[ticker] = bars
     build_snapshot(histories)
+    from us_weekly import build_weekly
+
+    build_weekly(histories, cache_only=cache_only)
 
 
 if __name__ == "__main__":

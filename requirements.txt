@@ -5,3 +5,4 @@ requests>=2.31
 beautifulsoup4>=4.12
 finance-datareader>=0.9.90
 matplotlib>=3.7
+pandas-market-calendars>=5.1
