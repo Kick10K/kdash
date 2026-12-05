@@ -624,12 +624,16 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
 
     <div class="sh" style="margin-top:22px"><h2>기관별 상위 40</h2></div>
     <div class="panel" style="margin-bottom:12px">
-      <div class="sh" style="margin-bottom:4px"><h3 id="secTopTitle">섹터 TOP 5</h3>
+      <div class="sh" style="margin-bottom:4px"><h3 id="secTopTitle" tabindex="-1">섹터 TOP 5</h3>
         <div class="seg" id="sideSeg" role="group" aria-label="섹터 TOP 5 집계 방향">
           <button type="button" data-s="buy" class="on" aria-pressed="true">순매수</button>
           <button type="button" data-s="sell" aria-pressed="false">순매도</button>
         </div>
         <span class="meta" id="secTopMeta"></span>
+      </div>
+      <div class="banner" id="secTopHistory" style="margin-bottom:8px" hidden>
+        <span id="secTopHistoryDate"></span>
+        <button type="button" class="ib" id="secTopLatest"></button>
       </div>
       <div class="sectop" id="secTop"></div>
       <section class="sectop-detail" id="secTopDetail" aria-labelledby="secTopDetailTitle" hidden>
@@ -1901,10 +1905,19 @@ function secTopDateLabel(){
   const source=st.src==="data/"?"KRX":"샘플";
   return `${st.D.date} · 당일 · ${source}`;
 }
+$("#secTopLatest").onclick=async()=>{
+  const latest=st.dates.at(-1);
+  await go(latest);
+  if(st.date===latest)$("#secTopTitle").focus({preventScroll:true});
+};
 function renderSecTop(side,lists){
   const direction=side==="buy"?"순매수":"순매도",color=side==="buy"?"var(--up)":"var(--down)";
+  const latest=st.dates.at(-1);
+  $("#secTopHistory").hidden=st.D.date===latest;
+  $("#secTopHistoryDate").textContent=`과거 거래일 ${st.D.date} 보기 중 `;
+  $("#secTopLatest").textContent=`최신 거래일 ${latest} 보기`;
   $("#secTopTitle").textContent=`${direction} 섹터 TOP 5`;
-  $("#secTopMeta").textContent=`${secTopDateLabel()} · 사모·연기금·투신 각각의 ${direction} 상위 40 종목만 집계 · 미지정 종목 제외`
+  $("#secTopMeta").textContent=`${secTopDateLabel()} · 사모·연기금·투신 각각의 ${direction} 강도 상위 40 종목만 집계 · 미지정 종목 제외`
     +(Object.keys(overrides).some(key=>!key.startsWith("_n_"))?" · 직접 지정 적용":"");
   closeSecTopDetail();
   secTopPicks=[];
