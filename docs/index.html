@@ -169,6 +169,7 @@ details.crit summary{cursor:pointer;font-weight:600}
 .rotation{margin-top:16px}
 #sectorRotation,#sectorJointFlow{scroll-margin-top:130px}
 .rotation-controls,.sim-controls{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.sim-controls label{display:inline-flex;align-items:center;gap:5px}
 .sector-joint-flow{margin-top:16px}
 .sector-joint-flow .tw{max-height:310px;overflow:auto}
 .sector-joint-flow th,.sector-joint-flow td{padding:6px 8px}
@@ -597,14 +598,7 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
     </section>
     <div class="sh"><h2 id="simTitle">당일 3기관 동시수급</h2><span class="meta" id="simMeta" aria-live="polite"></span></div>
     <div class="sim-controls">
-      <label>기관 조합
-        <select class="ib" id="simGroup">
-          <option value="012">사모·연기금·투신</option>
-          <option value="01">사모·연기금</option>
-          <option value="02">사모·투신</option>
-          <option value="12">연기금·투신</option>
-        </select>
-      </label>
+      <label><input type="checkbox" id="simIncludeTwo"> 2기관 동시수급도 포함</label>
       <div class="seg" id="simPeriod" role="group" aria-label="동시수급 기간">
         <button type="button" data-value="1" class="on" aria-pressed="true">당일</button>
         <button type="button" data-value="5" aria-pressed="false">5거래일</button>
@@ -618,8 +612,8 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
     <div class="tw scroll-y"><table id="simTbl"></table></div>
     <details class="crit">
       <summary>동시수급 계산 기준</summary>
-      <p>기관 조합에서 선택한 기관이 각각 순매수한 종목을 보여줍니다. 5·20거래일은 기준일을 포함해 기관별 일별 순매수대금을 합산한 뒤 판정합니다. 기간 중 순매도한 날의 금액도 합계에 반영됩니다. 선택하지 않은 기관의 매매는 표시 조건에 포함되지 않습니다.</p>
-      <p>기관별 강도는 기간 순매수대금을 기준일 시가총액으로 나눈 백분율입니다. 상위 20 교집합은 기간 순매수대금이 3,000만원 이상인 종목을 기관별 강도순으로 정렬해 상위 20개에 모두 든 종목을 표시합니다.</p>
+      <p>기본은 사모·연기금·투신 3기관이 모두 조건을 충족한 종목입니다. 체크하면 정확히 2기관이 충족한 종목도 같은 표에 표시합니다. 5·20거래일은 기준일을 포함해 기관별 일별 순매수대금을 합산한 뒤 판정합니다.</p>
+      <p>기관별 강도는 기간 순매수대금을 기준일 시가총액으로 나눈 백분율입니다. ‘상위 20 교집합’은 순매수대금이 3,000만원 이상인 종목 중 기관별 강도 상위 20에 들었는지 확인합니다. ‘순매수 전체’는 순매수대금이 양수인지 확인합니다. 합산강도에는 조건을 충족한 기관의 순매수대금만 반영합니다.</p>
     </details>
 
     <div class="sh" style="margin-top:22px"><h2>기관별 상위 40</h2></div>
@@ -1743,7 +1737,7 @@ function refreshSim(){
   renderSim();
   applySorts();
 }
-$("#simGroup").addEventListener("change",refreshSim);
+$("#simIncludeTwo").addEventListener("change",refreshSim);
 for(const id of ["simPeriod","simMode"]){
   const control=document.getElementById(id);
   control.addEventListener("click",e=>{
@@ -1759,36 +1753,44 @@ for(const id of ["simPeriod","simMode"]){
   });
 }
 function renderSim(){
-  const indices=[...$("#simGroup").value].map(Number), names=indices.map(i=>INV[i]);
+  const includeTwo=$("#simIncludeTwo").checked;
   const top=st.simMode==="top", topN=window.KD_CFG?.detect_top??20;
   const period=st.D.simul_periods?.[st.simPeriod];
   const periodLabel=st.simPeriod==="1"?"당일":`${st.simPeriod}거래일 누적`;
   const dateLabel=period&&period.from!==st.D.date?`${period.from}~${st.D.date}`:st.D.date;
-  const subtitle=`${dateLabel} · ${names.join("·")} · ${top?`순매수 상위 ${topN} 교집합`:"선택 기관 모두 순매수"}`;
-  $("#simTitle").textContent=`${periodLabel} ${names.length}기관 동시수급`;
+  const subtitle=`${dateLabel} · 사모·연기금·투신 · ${top?`순매수 상위 ${topN} 교집합`:"순매수 전체"}`;
+  $("#simTitle").textContent=`${periodLabel} ${includeTwo?"2·3":"3"}기관 동시수급`;
   $("#simMeta").textContent=subtitle;
   const table=$("#simTbl");
   const empty=message=>{table.innerHTML=`<tr><td class="empty">${message}</td></tr>`};
   let rows;
-  if(period&&names.every(k=>period.available.includes(k))){
+  if(period&&INV.every(k=>period.available.includes(k))){
     rows=period.rows.flatMap(r=>{
-      const legs=indices.map(i=>({amt:r.flows[i][0],rank:r.flows[i][1],s:r.flows[i][0]/r.cap}));
-      if(!legs.every(x=>x.amt>0&&(!top||(x.rank!=null&&x.rank<=topN))))return [];
-      const amount=legs.reduce((sum,x)=>sum+x.amt,0);
-      return [{...r,legs,amt:amount,s:amount/r.cap}];
+      const legs=INV.map((name,i)=>{
+        const [amt,rank]=r.flows[i];
+        return {name,amt,rank,s:amt/r.cap};
+      });
+      const matched=legs.filter(x=>x.amt>0&&(!top||(x.rank!=null&&x.rank<=topN)));
+      if(matched.length<(includeTwo?2:3))return [];
+      const amount=matched.reduce((sum,x)=>sum+x.amt,0);
+      return [{...r,legs,matched,amt:amount,s:amount/r.cap}];
     });
     rows.sort((a,b)=>b.s-a.s);
-  }else if(!st.D.simul_periods&&st.simPeriod==="1"&&top&&names.length===3){
-    rows=(st.D.simul||[]).map(r=>({...r,legs:names.map(k=>r.inv[k])}));
+  }else if(!st.D.simul_periods&&st.simPeriod==="1"&&top){
+    rows=(st.D.simul||[]).map(r=>{
+      const legs=INV.map(name=>({name,...r.inv[name]}));
+      return {...r,legs,matched:legs};
+    });
+    if(includeTwo)$("#simMeta").textContent=subtitle+" · 이 거래일은 3기관 자료만 제공";
   }else{
     empty("선택한 기관·기간의 수급 자료가 충분하지 않습니다.");
     return;
   }
   if(!rows.length){empty("선택한 조건을 충족한 종목이 없습니다.");return}
-  $("#simMeta").textContent=subtitle+` · ${fN(rows.length)}종목`;
-  table.innerHTML=`<thead><tr><th class="l">종목</th><th class="l">섹터</th>${names.map(k=>`<th>${k} 순위</th><th>${k} 강도</th>`).join("")}<th>${names.length}기관 합산강도</th></tr></thead><tbody>`+
-    rows.map(r=>`<tr><td class="l"><div class="nm">${stockLink(r.n,r.t)}</div><span class="code">${r.t}</span></td><td class="l">${secSelect(r.t,r.n,r.sec)}</td>
-    ${r.legs.map(leg=>`<td><b>${leg.rank==null?"–":leg.rank+"위"}</b></td><td><div class="stack"><span class="up">${fP(leg.s,2,false)}</span><span class="sub">${fN(leg.amt,1)}백만원</span></div></td>`).join("")}
+  $("#simMeta").textContent+=` · ${fN(rows.length)}종목`;
+  table.innerHTML=`<thead><tr><th class="l">종목</th><th class="l">섹터</th>${INV.map(k=>`<th>${k} 순위</th><th>${k} 강도</th>`).join("")}<th>충족 기관 합산강도</th></tr></thead><tbody>`+
+    rows.map(r=>`<tr><td class="l"><div class="nm">${stockLink(r.n,r.t)}</div><span class="code">${r.t}</span>${includeTwo?`<div class="sub">${r.matched.length}기관 · ${r.matched.map(leg=>leg.name).join("·")}</div>`:""}</td><td class="l">${secSelect(r.t,r.n,r.sec)}</td>
+    ${r.legs.map(leg=>`<td><b>${leg.rank==null?"–":leg.rank+"위"}</b></td><td><div class="stack"><span class="${cls(leg.amt)}">${fP(leg.s,2,false)}</span><span class="sub">${fN(leg.amt,1)}백만원</span></div></td>`).join("")}
     <td class="sum"><div class="stack"><b class="up">${fP(r.s,2,false)}</b><span class="sub">${fN(r.amt,1)}백만원</span></div></td></tr>`).join("")+"</tbody>";
 }
 function renderListSide(side, titleId, listId){
