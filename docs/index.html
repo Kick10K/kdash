@@ -629,11 +629,14 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
           <button type="button" data-s="buy" class="on" aria-pressed="true">순매수</button>
           <button type="button" data-s="sell" aria-pressed="false">순매도</button>
         </div>
-        <span class="meta">선택한 방향의 기관별 상위 40 종목을 섹터별로 묶은 금액 합계 · 미지정 종목 제외</span>
+        <span class="meta" id="secTopMeta"></span>
       </div>
       <div class="sectop" id="secTop"></div>
       <section class="sectop-detail" id="secTopDetail" aria-labelledby="secTopDetailTitle" hidden>
-        <div class="sh"><h3 id="secTopDetailTitle" tabindex="-1"></h3><button type="button" class="ib" id="secTopClose">닫기</button></div>
+        <div class="sh">
+          <div><h3 id="secTopDetailTitle" tabindex="-1"></h3><div class="sub" id="secTopDetailMeta"></div></div>
+          <button type="button" class="ib" id="secTopClose">닫기</button>
+        </div>
         <div class="tw"><table id="secTopStocks"></table></div>
       </section>
     </div>
@@ -1852,19 +1855,22 @@ $("#cmpChips").onclick=e=>{const b=e.target.closest(".x");if(!b)return;st.cmp=st
 
 
 /* ===== 기관별 상위 → 섹터 TOP 5 ===== */
-function secAgg(rows){
+function secAgg(lists,investors){
   const sectors=new Map();
-  for(const row of rows){
-    const name=secOf(row.t,row.sec);
-    if(!name)continue;
-    if(!sectors.has(name))sectors.set(name,{name,amount:0,stocks:new Map()});
-    const sector=sectors.get(name);
-    if(!sector.stocks.has(row.t))sector.stocks.set(row.t,{t:row.t,n:row.n,amount:0,strength:0});
-    const amount=row.amt||0;
-    sector.amount+=amount;
-    const stock=sector.stocks.get(row.t);
-    stock.amount+=amount;
-    stock.strength+=row.s||0;
+  for(const investor of investors){
+    for(const row of lists[investor]){
+      const name=secOf(row.t,row.sec);
+      if(!name)continue;
+      if(!sectors.has(name))sectors.set(name,{name,amount:0,stocks:new Map()});
+      const sector=sectors.get(name);
+      if(!sector.stocks.has(row.t))sector.stocks.set(row.t,{t:row.t,n:row.n,amount:0,strength:0,investors:[]});
+      const amount=row.amt||0;
+      sector.amount+=amount;
+      const stock=sector.stocks.get(row.t);
+      stock.amount+=amount;
+      stock.strength+=row.s||0;
+      stock.investors.push(investor);
+    }
   }
   return [...sectors.values()].sort((a,b)=>b.amount-a.amount).slice(0,5);
 }
@@ -1876,14 +1882,19 @@ function closeSecTopDetail(){
   secTopOpen=null;
   secTopDetail.hidden=true;
 }
+function secTopDateLabel(){
+  const source=st.src==="data/"?"KRX":"샘플";
+  return `${st.D.date} · 당일 · ${source}`;
+}
 function renderSecTop(side,lists){
   const direction=side==="buy"?"순매수":"순매도",color=side==="buy"?"var(--up)":"var(--down)";
   $("#secTopTitle").textContent=`${direction} 섹터 TOP 5`;
+  $("#secTopMeta").textContent=`${secTopDateLabel()} · 사모·연기금·투신 각각의 ${direction} 상위 40 종목만 집계 · 미지정 종목 제외`;
   closeSecTopDetail();
   secTopPicks=[];
-  const groups=[["3기관 합계",INV.flatMap(k=>lists[k])],...INV.map(k=>[k,lists[k]])];
-  secTop.innerHTML=groups.map(([group,rows])=>{
-    const top=secAgg(rows),max=top[0]?.amount||1;
+  const groups=[["3기관 상위 40 합산",INV],...INV.map(investor=>[investor,[investor]])];
+  secTop.innerHTML=groups.map(([group,investors])=>{
+    const top=secAgg(lists,investors),max=top[0]?.amount||1;
     const items=top.map((sector,i)=>{
       const index=secTopPicks.push({group,direction,sector})-1;
       return `<li><button type="button" class="sectop-btn" data-sector-pick="${index}" aria-controls="secTopDetail" aria-expanded="false">
@@ -1912,8 +1923,9 @@ secTop.addEventListener("click",e=>{
   const title=$("#secTopDetailTitle");
   const stocks=[...sector.stocks.values()].sort((a,b)=>b.amount-a.amount||a.n.localeCompare(b.n,"ko"));
   title.textContent=`${group} · ${sector.name} ${stocks.length}종목`;
+  $("#secTopDetailMeta").textContent=`${secTopDateLabel()} · ${direction} 상위 40에 든 기관의 금액만 합산`;
   $("#secTopStocks").innerHTML=`<thead><tr><th scope="col" class="l">종목</th><th scope="col" class="l">종목코드</th><th scope="col">${direction}대금 (백만원)</th><th scope="col" title="섹터 순위에 포함된 주체의 순매매대금 ÷ 시가총액 × 100의 합계">${direction==="순매수"?"매수":"매도"}강도 (%)</th><th scope="col" title="기준일까지 최근 1년 이내 저장된 일별 종가">종가 추이</th></tr></thead><tbody>`+
-    stocks.map(r=>`<tr><td class="l"><span class="nm">${stockLink(r.n,r.t)}</span></td><td class="l code">${esc(r.t)}</td><td>${fN(r.amount)}</td><td>${fN(r.strength,2)}</td><td>${stockSparkline(r.t)}</td></tr>`).join("")+"</tbody>";
+    stocks.map(r=>`<tr><td class="l"><span class="nm">${stockLink(r.n,r.t)}</span><div class="sub">반영 기관 ${esc(r.investors.join("·"))}</div></td><td class="l code">${esc(r.t)}</td><td>${fN(r.amount)}</td><td>${fN(r.strength,2)}</td><td>${stockSparkline(r.t)}</td></tr>`).join("")+"</tbody>";
   secTopOpen=button;
   button.setAttribute("aria-expanded","true");
   secTopDetail.hidden=false;
