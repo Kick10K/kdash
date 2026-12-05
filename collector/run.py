@@ -23,7 +23,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pandas as pd  # noqa: E402
 
 import config as C  # noqa: E402
-from analyze import build_many, raw_dates, write_output  # noqa: E402
+from analyze import build_many, raw_dates, sector_revision, write_output  # noqa: E402
+from sector_audit import summarize_raw_day  # noqa: E402
 
 KST = dt.timezone(dt.timedelta(hours=9))
 
@@ -53,6 +54,8 @@ def collect(date: str, force=False) -> bool:
     for attempt in range(3):
         try:
             day = fetch_day(date)
+            if day is not None:
+                summarize_raw_day(day, {})
             break
         except Exception as e:
             print(f"  오류 ({attempt + 1}/3): {e}")
@@ -60,7 +63,7 @@ def collect(date: str, force=False) -> bool:
             time.sleep(10)
     else:
         print("  건너뜀 - 나중에 같은 명령을 다시 실행하면 이어서 받습니다")
-        return p.exists()
+        return False
     if not day:
         print("  휴장일 또는 데이터 없음")
         return False
@@ -110,6 +113,24 @@ def business_days_back(end: dt.date, n: int):
     return sorted(out)
 
 
+def repair_recent_trading_days(end: str) -> list[str]:
+    from pykrx import stock
+
+    saved = [date for date in raw_dates() if date <= end]
+    if not saved:
+        return []
+    start = (dt.date.fromisoformat(end) - dt.timedelta(days=45)).isoformat()
+    expected = stock.get_index_ohlcv(start.replace("-", ""), end.replace("-", ""), "1001")
+    if expected.empty:
+        raise ValueError(f"{end} 기준 KRX 거래일을 확인하지 못했습니다.")
+    recent = expected.index[-20:].strftime("%Y-%m-%d")
+    missing = [date for date in recent if date >= saved[0] and date not in saved]
+    for date in missing:
+        if not collect(date):
+            raise ValueError(f"{date} KRX 거래일 수급 누락으로 게시를 보류합니다.")
+    return missing
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--date")
@@ -156,11 +177,12 @@ def main():
         dates = raw_dates()
     else:
         end = dt.date.fromisoformat(a.date) if a.date else today_kst()
-        if not a.date and dt.datetime.now(KST).hour < 18:
-            end -= dt.timedelta(days=1)  # KRX 당일 확정 수급은 18시 이후
+        if not a.date and dt.datetime.now(KST).hour < 20:
+            end -= dt.timedelta(days=1)  # KRX 시간외 포함 확정 수급은 20시 이후
         # 기본: 최근 5영업일 중 빠진 날짜를 채움 (PC가 꺼져 있던 날도 자동 복구)
         targets = business_days_back(end, max(a.backfill, 5))
         got = [d for d in targets if collect(d, a.force)]
+        got = sorted(set(got + repair_recent_trading_days(end.isoformat())))
         update_funds(end.isoformat())
         dates = got
 
@@ -169,13 +191,22 @@ def main():
         print(f"[계산] 오래된 날짜는 건너뛰고 최근 150거래일만 화면용으로 계산합니다 (백테스트에는 전부 사용)")
         dates = sorted(dates)[-150:]
     todo = [d for d in sorted(dates) if d in stored]
+    refresh_dates = todo
     if todo:
         import time
         from market_breadth import sector_breadth_counts, update_market_breadth
 
+        # 5·20거래일 상세도 같은 분류를 쓰도록 분류 변경 시 공개 이력을 함께 재계산한다.
+        if not a.sample and not a.rebuild:
+            published = sorted(C.OUT_DIR.glob("????-??-??.js"))
+            revision = sector_revision()
+            if published and not all(f'"sector_classification_revision":"{revision}"' in
+                                     path.read_text(encoding="utf-8") for path in published):
+                todo = sorted(stored)
+                print("[섹터 분류] 분류표 변경으로 저장 거래일 전체 재계산")
         t0 = time.time()
         breadth_by_date = {}
-        for d, data in build_many(todo):
+        for d, data in build_many(todo, audit=not a.sample):
             write_output(d, data)
             breadth_by_date[d] = sector_breadth_counts(data["sectors"])
             print(f"[계산] {d} 완료")
@@ -187,12 +218,12 @@ def main():
                 print("[시장 브레스] 계산 실패:", e)
 
     if todo and not (a.sample or a.rebuild or a.funds_only):
-        update_etfs(todo)
+        update_etfs(refresh_dates)
         try:
             from market_flow_trends import update_market_flow_trends
 
             published = sorted(p.stem for p in C.OUT_DIR.glob("????-??-??.js"))
-            update_market_flow_trends(published, todo)
+            update_market_flow_trends(published, refresh_dates)
         except Exception as e:
             print("[시장 투자자 수급] 수집 실패:", e)
         try:

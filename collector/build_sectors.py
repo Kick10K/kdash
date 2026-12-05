@@ -143,7 +143,7 @@ def main():
             return name.startswith("업종:") and kw[3:].lower() in name[3:].lower()
         return not name.startswith("업종:") and kw.lower() in name.lower()
 
-    rows, seen, first = [], set(), True
+    rows, first = {}, True
     for api, no, tname, key in groups:
         sectors = [s for s, kws in rules if any(match(k, key) for k in kws)]
         if not sectors:
@@ -157,18 +157,19 @@ def main():
         time.sleep(0.3)
         for code, name in members:
             for s in sectors:
-                if (code, s) in seen:
-                    continue
-                seen.add((code, s))
-                rows.append({"ticker": code, "name": name, "sector": s, "theme": tname})
+                row = {"ticker": code, "name": name, "sector": s, "theme": tname}
+                if tname.startswith("업종:"):
+                    rows[code, s] = row
+                else:
+                    rows.setdefault((code, s), row)
         print(f"  {tname} → {', '.join(sectors)} ({len(members)}종목)")
 
     with open(SECTORS_AUTO, "w", encoding="utf-8", newline="") as f:
         w = csv.DictWriter(f, fieldnames=["ticker", "name", "sector", "theme"])
         w.writeheader()
-        w.writerows(rows)
+        w.writerows(rows.values())
     print(f"저장: {SECTORS_AUTO} ({len(rows)}행)")
-    unmatched = [s for s, _ in rules if s not in {r['sector'] for r in rows}]
+    unmatched = [s for s, _ in rules if s not in {r['sector'] for r in rows.values()}]
     if unmatched:
         print("매칭된 테마가 없는 섹터:", ", ".join(unmatched))
 

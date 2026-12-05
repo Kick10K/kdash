@@ -495,7 +495,7 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
       </details>
       <details class="crit">
         <summary>분류 기준</summary>
-        <p>첫 코스피 업종 수급 차트는 다음 금융의 코스피 업종 집계를 사용했습니다. kdash 중분류는 네이버 증권 테마를 자체 규칙으로 묶은 분류입니다. 종목은 직접 지정한 중분류를 우선 적용하고, 없으면 자동 매핑에 처음 나타나는 중분류 하나에 배정합니다. HBM처럼 여러 업종에 걸친 테마는 기업의 주력 사업을 확인해 직접 지정할 수 있습니다. 삼성전자·삼성전자우·SK하이닉스는 메모리반도체, 대교는 교육으로 지정합니다. 현대차·기아는 완성차, SK는 지주회사, 현대로템은 방산, 현대제철은 철강, 무림P&P는 제지·펄프로 지정합니다.</p>
+        <p>수급 집계에서 종목은 중분류 하나에 배정합니다. 주력 사업을 확인해 직접 지정한 분류를 우선 적용합니다. 직접 지정이 없으면 네이버 증권 업종에서 하나로 확인되는 섹터를 사용하고, 업종 후보가 없으면 테마 후보가 하나인 경우에 그 섹터를 사용합니다. 근거가 없거나 여러 후보 중 하나를 확정할 수 없는 종목은 ‘미분류 종목’에 표시합니다. 섹터 순위·패턴에서는 테마별 주가 흐름도 보기 위해 자동 테마 종목의 중복 소속을 허용합니다.</p>
         <p>대분류는 아래 매핑에 따라 중분류 금액을 합산한 kdash 자체 분류입니다. 중분류가 없는 종목은 ‘미분류 종목’, 대분류 매핑이 없는 중분류는 ‘기타 업종’에 표시합니다.</p>
         <ul id="rotationGroups"></ul>
       </details>
@@ -699,6 +699,7 @@ const st={src:"data/",dates:[],date:null,D:null,side:"buy",slots:[],slot:0,bubW:
 const charts={};
 const store={get(k,d){try{const v=localStorage.getItem("kd_"+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem("kd_"+k,JSON.stringify(v))}catch(e){}}};
 let overrides=store.get("ov",{});
+let dateRequest=0;
 
 /* ---------- format ---------- */
 const fN=(v,d=0)=>v==null||isNaN(v)?"–":Number(v).toLocaleString("ko-KR",{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -736,8 +737,19 @@ async function init(){
 }
 function step(k){const i=st.dates.indexOf(st.date)+k;if(i>=0&&i<st.dates.length)go(st.dates[i])}
 async function go(d){
+  const request=++dateRequest;
   window.KD=window.KD||{};
-  if(!window.KD[d]){try{await loadScript(st.src+d+".js")}catch(e){alertBox("데이터 파일을 불러오지 못했습니다: "+d);return}}
+  try{
+    if(!window.KD[d])await loadScript(st.src+d+".js");
+    if(window.KD[d]?.date!==d)throw Error("날짜 불일치");
+  }catch(e){
+    if(request!==dateRequest)return;
+    if(st.date)$("#date").value=st.date;
+    alertBox("선택한 거래일의 데이터를 확인하지 못했습니다: "+d);
+    return;
+  }
+  if(request!==dateRequest)return;
+  if(st.src==="data/")$("#banner").hidden=true;
   st.date=d;st.D=window.KD[d];$("#date").value=d;
   const i=st.dates.indexOf(d);$("#prev").disabled=i<=0;$("#next").disabled=i>=st.dates.length-1;
   render();
@@ -763,12 +775,15 @@ function renderOv(){
   $("#ovOut").value="ticker,name,sector,tag\n"+rows.join("\n");
 }
 $("#ovCopy").onclick=async()=>{const t=$("#ovOut");try{await navigator.clipboard.writeText(t.value);$("#ovCopy").textContent="복사됨"}catch(e){t.select()}};
-$("#ovClear").onclick=()=>{overrides={};store.set("ov",overrides);renderOv();renderSim();renderTrack()};
+$("#ovClear").onclick=()=>{overrides={};store.set("ov",overrides);renderOv();renderSim();renderLists();renderTrack()};
 
 /* ---------- render ---------- */
 function render(){
   const D=st.D;
-  $("#gen").textContent=`생성 ${D.generated} · 저장 ${D.n_days_stored}거래일`;
+  const latestDate=st.dates.at(-1);
+  $("#gen").textContent=D.date===latestDate
+    ?`생성 ${D.generated} · 저장 ${D.n_days_stored}거래일`
+    :`과거 자료 ${D.date} · 최신 거래일 ${latestDate}`;
   $("#provisionalNotice").hidden=!D.provisional;
   const dateHash=D.date===st.dates[st.dates.length-1]?"":"#d"+D.date.replace(/-/g,"");
   history.replaceState(null,"",location.pathname+location.search+dateHash);
@@ -1124,7 +1139,7 @@ const badgeCls=b=>({"상승지속":"c-ok","상승피로":"c-warn","건강한 눌
 const rotationInvestors={foreign:"외국인",institution:"기관 전체",retail:"개인",three:"사모·연기금·투신 합산"};
 const rotationGroups={
   "반도체·전자부품":["메모리반도체","반도체전공정","반도체후공정","시스템반도체","기판","유리기판","MLCC"],
-  "IT·통신":["광통신 부품·장비","통신장비/5G","보안","양자컴퓨팅"],
+  "IT·통신":["광통신 부품·장비","통신장비/5G","통신서비스","IT서비스·플랫폼","보안","양자컴퓨팅"],
   "자동차·배터리":["완성차","자동차부품","2차전지"],
   "산업재·운송":["로봇","건설","조선","조선기자재","운송"],
   "방산·항공우주":["방산","우주항공","UAM/드론"],
@@ -1889,7 +1904,8 @@ function secTopDateLabel(){
 function renderSecTop(side,lists){
   const direction=side==="buy"?"순매수":"순매도",color=side==="buy"?"var(--up)":"var(--down)";
   $("#secTopTitle").textContent=`${direction} 섹터 TOP 5`;
-  $("#secTopMeta").textContent=`${secTopDateLabel()} · 사모·연기금·투신 각각의 ${direction} 상위 40 종목만 집계 · 미지정 종목 제외`;
+  $("#secTopMeta").textContent=`${secTopDateLabel()} · 사모·연기금·투신 각각의 ${direction} 상위 40 종목만 집계 · 미지정 종목 제외`
+    +(Object.keys(overrides).some(key=>!key.startsWith("_n_"))?" · 직접 지정 적용":"");
   closeSecTopDetail();
   secTopPicks=[];
   const groups=[["3기관 상위 40 합산",INV],...INV.map(investor=>[investor,[investor]])];

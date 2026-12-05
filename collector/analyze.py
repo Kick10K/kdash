@@ -8,6 +8,7 @@ from __future__ import annotations
 import csv
 from datetime import date, timedelta
 import gzip
+from hashlib import sha256
 import json
 import math
 from collections import defaultdict
@@ -17,6 +18,7 @@ import pandas as pd
 
 import config as C
 from sector_rotation import WINDOWS, rotation_stock_snapshot, rotation_windows, sector_rotation
+from sector_audit import summarize_raw_day, check_sector_flows
 
 INV = C.INVESTORS
 INV_KEYS = INV + ["기관"]
@@ -73,21 +75,36 @@ def r2(x, n=2):
 
 
 # ------------------------------------------------------------------ 섹터 매핑
+def sector_revision():
+    files = (C.SECTORS_AUTO, C.SECTORS_MANUAL)
+    return sha256(b"\0".join(path.read_bytes() if path.exists() else b"" for path in files)).hexdigest()
+
+
 def load_sector_map(names: dict) -> tuple[dict, dict, dict]:
     """returns (primary: ticker->sector, members: sector->[tickers], tag: ticker->tag)"""
     members = defaultdict(set)
     primary, tag = {}, {}
+    candidates, industry_candidates = defaultdict(set), defaultdict(set)
     if C.SECTORS_AUTO.exists():
         with open(C.SECTORS_AUTO, encoding="utf-8") as f:
             for r in csv.DictReader(f):
                 t = r["ticker"].zfill(6)
-                members[r["sector"]].add(t)
-                primary.setdefault(t, r["sector"])
+                sector = r["sector"]
+                members[sector].add(t)
+                candidates[t].add(sector)
+                if r["theme"].startswith("업종:"):
+                    industry_candidates[t].add(sector)
+        for t, sectors in candidates.items():
+            preferred = industry_candidates.get(t) or sectors
+            if len(preferred) == 1:
+                primary[t] = next(iter(preferred))
     if C.SECTORS_MANUAL.exists():
         with open(C.SECTORS_MANUAL, encoding="utf-8") as f:
             for r in csv.DictReader(f):
                 t = r["ticker"].strip().zfill(6)
                 s = r["sector"].strip()
+                if t in tag:
+                    raise ValueError(f"수동 섹터 분류 종목 중복: {t}")
                 for mem in members.values():
                     mem.discard(t)
                 members[s].add(t)
@@ -585,7 +602,7 @@ def build(t: str) -> dict:
     return next(iter(build_many([t])))[1]
 
 
-def build_many(targets):
+def build_many(targets, *, audit=True):
     """여러 날짜를 한 번에 계산: 원천 파일은 한 번만 읽고, 추적은 한 번만 진행 (날짜별 결과를 차례로 내보냄)"""
     targets = sorted(targets)
     all_dates = raw_dates()
@@ -605,6 +622,11 @@ def build_many(targets):
     targets = [t for t in targets if t in P.dates]
     primary, members_all, tag = load_sector_map(P.name)
     daily_rotation = {d["date"]: sector_rotation(d, primary) for d in days}
+    audit_days, audit_stocks = {}, {}
+    if audit:
+        for day in days:
+            audit_days[day["date"]], audit_stocks[day["date"]] = summarize_raw_day(day, primary)
+    revision = sector_revision()
     top_cache = {}
     snaps = run_tracking_all(P, targets, top_cache)
     for t in targets:
@@ -613,9 +635,13 @@ def build_many(targets):
         period = P.dates[max(0, upto - max(WINDOWS)):upto]
         data = _build_one(P, t, primary, members_all, tag, top_cache, snaps[t],
                           rotation_windows(period, daily_rotation), close)
-        data["rotation_stocks"] = rotation_stock_snapshot(days[upto - 1], primary)
-        if days[upto - 1].get("provisional"):
+        day = days[upto - 1]
+        data["rotation_stocks"] = rotation_stock_snapshot(day, primary)
+        data["sector_classification_revision"] = revision
+        if day.get("provisional"):
             data["provisional"] = True
+        if audit:
+            check_sector_flows(day, period, audit_days, audit_stocks[t], primary, data)
         yield t, data
 
 

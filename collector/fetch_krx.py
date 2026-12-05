@@ -80,6 +80,8 @@ def fetch_day(date: str) -> dict | None:
     px = pd.concat(frames)
     if px["거래대금"].sum() == 0:
         return None  # 휴장일
+    if len(frames) != len(MARKETS) or px.groupby("m")["거래대금"].sum().le(0).any():
+        raise ValueError(f"{date} 코스피·코스닥 시세가 모두 도착하지 않았습니다.")
 
     px = px[~px.index.duplicated()]
     names = {}
@@ -109,13 +111,11 @@ def fetch_day(date: str) -> dict | None:
             df = stock.get_market_net_purchases_of_equities(d, d, mkt, inv)
             _sleep()
             if df is None or df.empty:
-                print(f"  [수급] {inv}/{mkt} 응답 없음")
-                continue
+                raise ValueError(f"{date} {inv}/{mkt} 수급 응답 없음")
             col = "순매수거래대금" if "순매수거래대금" in df.columns else \
                 next((c for c in df.columns if "순매수" in c and "대금" in c), None)
             if col is None:
-                print(f"  [수급] {inv}/{mkt} 열 이름을 찾지 못함: {list(df.columns)}")
-                continue
+                raise ValueError(f"{date} {inv}/{mkt} 순매수대금 열 없음")
             for t, r in df.iterrows():
                 v = round(float(r[col]) / 1e6, 1)  # 백만원
                 if v:
@@ -130,8 +130,8 @@ def fetch_day(date: str) -> dict | None:
         ix = stock.get_index_ohlcv(start, d, code)
         _sleep()
         ix = ix[ix.index <= pd.Timestamp(date)]
-        if ix.empty:
-            continue
+        if ix.empty or ix.index[-1] != pd.Timestamp(date):
+            raise ValueError(f"{date} {name} 당일 지수 없음")
         last = ix.iloc[-1]
         prev = ix.iloc[-2]["종가"] if len(ix) > 1 else last["종가"]
         index[name] = {
