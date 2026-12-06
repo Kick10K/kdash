@@ -12,6 +12,7 @@
   const showInteractive = createWeeklyChart(find, value => usd.format(value));
   const version = Date.now();
   let snapshot, selected, level = "sector";
+  const collapsed = new Set();
   const publicData = "data/us-weekly/";
   const localPreview = location.protocol === "file:" || ["localhost", "127.0.0.1"].includes(location.hostname);
   let dataPath = localPreview ? "data/us-weekly-local/" : publicData;
@@ -31,13 +32,32 @@
   const signed = (value, digits = 0) => (value > 0 ? "+" : "") + value.toFixed(digits);
   const ageLabel = age => `${age.lowerBound ? "최소 " : ""}${age.days}거래일차`;
 
-  function showFund(fund) {
-    selected = fund.ticker;
+  function showFund(representative, fund = representative) {
+    selected = representative.ticker;
     for (const button of find("rows").querySelectorAll("button[data-ticker]")) {
       button.setAttribute("aria-pressed", String(button.dataset.ticker === selected));
     }
     const title = find("detail-title");
     title.textContent = `${fund.name} · ${fund.ticker}`;
+    const exposure = [fund.issuer, fund.exposure];
+    if (fund.related?.length) exposure.push(`관련 분야 ${fund.related.join(" · ")}`);
+    find("exposure").textContent = exposure.filter(Boolean).join(" · ");
+    find("exposure").hidden = !fund.exposure;
+    const variants = find("variants");
+    variants.hidden = !representative.alternatives?.length;
+    if (!variants.hidden) {
+      variants.replaceChildren(...[representative, ...representative.alternatives].map(item => {
+        const label = item === representative ? `대표 ${item.ticker}` : `비교 ${item.ticker}`;
+        const button = node("button", label);
+        button.type = "button";
+        button.setAttribute("aria-pressed", String(item === fund));
+        button.addEventListener("click", () => {
+          showFund(representative, item);
+          variants.querySelector('[aria-pressed="true"]').focus();
+        });
+        return button;
+      }));
+    }
     const available = Boolean(fund.chart);
     find("chart-block").hidden = !available;
     find("unavailable").hidden = available;
@@ -76,50 +96,118 @@
     }
   }
 
+  const isDetailed = fund => fund.level === "industry" || fund.level === "theme";
+  const matchesSector = (fund, sector) => fund.sector === sector || fund.related?.includes(sector);
+
+  function fundRow(fund, selectedSector) {
+    const row = node("tr");
+    row.className = "weekly-fund-row";
+    const symbol = node("td"), alignment = node("td"), trend = node("td");
+    const button = node("button", null, "fund-link weekly-fund");
+    button.type = "button";
+    button.dataset.ticker = fund.ticker;
+    button.setAttribute("aria-controls", "weekly-detail");
+    button.setAttribute("aria-pressed", String(fund.ticker === selected));
+    button.append(node("b", fund.name, "fund-name"), " ", node("span", fund.ticker, "ticker"));
+    symbol.append(button);
+    if (fund.level === "theme") {
+      const info = [fund.exposure];
+      if (selectedSector && fund.sector !== selectedSector) info.push(`주 분류 ${fund.sector}`);
+      symbol.append(node("div", info.filter(Boolean).join(" · "), "muted"));
+    }
+    if (fund.level === "sector" && snapshot.funds.some(item => isDetailed(item) && matchesSector(item, fund.sector))) {
+      const expand = node("button", "세부 업종·테마 ▸", "weekly-drill");
+      expand.type = "button";
+      expand.setAttribute("aria-label", `${fund.name} 세부 업종·테마 보기`);
+      expand.addEventListener("click", event => {
+        event.stopPropagation();
+        parent.value = fund.sector;
+        collapsed.delete(fund.sector);
+        setLevel("industry");
+        parent.focus();
+      });
+      symbol.append(expand);
+    }
+    alignment.append(badge(statuses, fund.status, "자료 부족"));
+    if (fund.age) alignment.append(node("div", ageLabel(fund.age), "muted"));
+    else if (fund.score != null) alignment.append(node("div", `${fund.score}/6쌍`, "muted"));
+    trend.append(badge(directions, fund.direction, "–"));
+    if (fund.direction) trend.append(node("div", fund.scoreChange
+      ? `${signed(fund.scoreChange)}쌍` : `${signed(fund.gapChange, 2)}%p`, "muted"));
+    row.append(symbol, alignment, trend);
+    row.addEventListener("click", () => showFund(fund));
+    return row;
+  }
+
+  function groupRows(sector, visible, gaps) {
+    const closed = collapsed.has(sector);
+    const header = node("tr", null, "weekly-group");
+    const cell = node("td");
+    cell.colSpan = 3;
+    const toggle = node("button", `${closed ? "▸" : "▾"} ${sector}`, "weekly-group-toggle");
+    toggle.type = "button";
+    toggle.dataset.sector = sector;
+    toggle.setAttribute("aria-expanded", String(!closed));
+    toggle.addEventListener("click", () => {
+      if (closed) collapsed.delete(sector);
+      else collapsed.add(sector);
+      render();
+      [...find("rows").querySelectorAll("[data-sector]")].find(item => item.dataset.sector === sector)?.focus();
+    });
+    cell.append(toggle);
+    header.append(cell);
+    if (closed) return [header];
+    return [header, ...visible.map(fund => fundRow(fund, parent.value)), ...gaps.map(([, name]) => {
+      const row = node("tr", null, "weekly-gap");
+      const cell = node("td");
+      cell.colSpan = 3;
+      cell.append(node("span", name), node("span", "전용 ETF 미확인", "muted"));
+      row.append(cell);
+      return row;
+    })];
+  }
+
   function render() {
     const checked = root => new Set([...root.querySelectorAll("input:checked")].map(input => input.value));
     const arrays = checked(status), directionsSelected = checked(direction);
-    const classified = snapshot.funds.filter(fund =>
-      fund.level === level || (level === "sector" && fund.level === "benchmark"));
-    const visible = classified.filter(fund =>
-      (level !== "industry" || !parent.value || fund.sector === parent.value) &&
+    const detailed = level === "industry";
+    const visible = snapshot.funds.filter(fund =>
+      (detailed ? isDetailed(fund) : ["sector", "benchmark"].includes(fund.level)) &&
+      (!detailed || !parent.value || matchesSector(fund, parent.value)) &&
       (!arrays.size || arrays.has(fund.status)) &&
       (!directionsSelected.size || directionsSelected.has(fund.direction)));
+    const gaps = detailed && !arrays.size && !directionsSelected.size ? snapshot.coverageGaps || [] : [];
+    const rows = detailed
+      ? Array.from(parent.options).filter(option => option.value && (!parent.value || parent.value === option.value))
+        .flatMap(({value}) => {
+          const funds = parent.value ? visible : visible.filter(fund => fund.sector === value);
+          const missing = gaps.filter(([sector]) => sector === value);
+          return funds.length || missing.length ? groupRows(value, funds, missing) : [];
+        })
+      : visible.map(fund => fundRow(fund));
     find("count").textContent = `${visible.length}개 · 정배열 ${visible.filter(f => f.status === "up").length} · 개선 ${visible.filter(f => f.direction === "improving").length}`;
-    find("table").hidden = !visible.length;
-    find("empty").hidden = Boolean(visible.length);
-    find("rows").replaceChildren(...visible.map(fund => {
-      const row = node("tr");
-      const symbol = node("td"), alignment = node("td"), trend = node("td");
-      const button = node("button", null, "fund-link weekly-fund");
-      button.type = "button";
-      button.dataset.ticker = fund.ticker;
-      button.setAttribute("aria-controls", "weekly-detail");
-      button.setAttribute("aria-pressed", String(fund.ticker === selected));
-      button.append(node("b", fund.name, "fund-name"), " ", node("span", fund.ticker, "ticker"));
-      symbol.append(button);
-      if (fund.level !== "sector") symbol.append(node("div", fund.sector, "muted"));
-      alignment.append(badge(statuses, fund.status, "자료 부족"));
-      if (fund.age) alignment.append(node("div", ageLabel(fund.age), "muted"));
-      else if (fund.score != null) alignment.append(node("div", `${fund.score}/6쌍`, "muted"));
-      trend.append(badge(directions, fund.direction, "–"));
-      if (fund.direction) trend.append(node("div", fund.scoreChange
-        ? `${signed(fund.scoreChange)}쌍` : `${signed(fund.gapChange, 2)}%p`, "muted"));
-      row.append(symbol, alignment, trend);
-      row.addEventListener("click", () => showFund(fund));
-      return row;
-    }));
+    find("table").hidden = !rows.length;
+    find("empty").hidden = Boolean(rows.length);
+    find("rows").replaceChildren(...rows);
   }
 
+  function setLevel(value) {
+    level = value;
+    parent.hidden = level !== "industry";
+    for (const item of levels.children) item.setAttribute("aria-pressed", String(item.dataset.value === level));
+    render();
+  }
   levels.addEventListener("click", event => {
     const button = event.target.closest("button[data-value]");
-    if (!snapshot || !button) return;
-    level = button.dataset.value;
-    parent.hidden = level !== "industry";
-    for (const item of levels.children) item.setAttribute("aria-pressed", String(item === button));
-    render();
+    if (snapshot && button) setLevel(button.dataset.value);
   });
-  for (const select of [parent, status, direction]) {
+  parent.addEventListener("change", () => {
+    if (snapshot) {
+      collapsed.delete(parent.value);
+      render();
+    }
+  });
+  for (const select of [status, direction]) {
     select.addEventListener("change", () => { if (snapshot) render(); });
   }
   function loadSnapshot() {
@@ -134,7 +222,8 @@
     script.onload = () => {
       snapshot = window.KD_US_WEEKLY;
       if (!snapshot?.funds.length) return script.onerror();
-      const industryParents = new Set(snapshot.funds.filter(f => f.level === "industry").map(f => f.sector));
+      const industryParents = new Set(snapshot.funds.filter(isDetailed).flatMap(f => [f.sector, ...(f.related || [])]));
+      for (const [sector] of snapshot.coverageGaps || []) industryParents.add(sector);
       for (const fund of snapshot.funds) {
         if (fund.level === "sector" && industryParents.has(fund.sector)) parent.add(new Option(fund.sector, fund.sector));
       }

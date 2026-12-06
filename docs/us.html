@@ -7,10 +7,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="market-nav.css">
-<link rel="stylesheet" href="us.css?v=4">
+<link rel="stylesheet" href="us.css?v=5">
 <script src="us.js" defer></script>
 <script src="us-weekly-chart.js?v=1" defer></script>
-<script src="us-weekly.js?v=3" defer></script>
+<script src="us-weekly.js?v=4" defer></script>
 </head>
 <body>
 <header class="market-header">
@@ -37,6 +37,8 @@
           <div id="weekly-detail-badges"></div>
           <a class="muted" id="weekly-expand" target="_blank" rel="noopener" hidden>차트 확대</a>
         </div>
+        <div id="weekly-variants" class="seg weekly-variants" role="group" aria-label="같은 테마의 ETF 비교" hidden></div>
+        <p id="weekly-exposure" class="muted" hidden></p>
         <div id="weekly-chart-block" hidden>
           <dl class="weekly-means" id="weekly-means"></dl>
           <div class="legend">
@@ -72,9 +74,9 @@
         <div class="weekly-controls">
           <div class="seg" id="weekly-level" role="group" aria-label="주봉 업종 분류">
             <button type="button" data-value="sector" aria-pressed="true">대분류</button>
-            <button type="button" data-value="industry" aria-pressed="false">중분류</button>
+            <button type="button" data-value="industry" aria-pressed="false">세부 업종·테마</button>
           </div>
-          <select id="weekly-parent" aria-label="중분류의 상위 섹터" hidden>
+          <select id="weekly-parent" aria-label="세부 업종·테마의 상위 섹터" hidden>
             <option value="">모든 섹터</option>
           </select>
           <fieldset id="weekly-status">
@@ -108,11 +110,12 @@
     </dialog>
     <details class="panel methodology">
       <summary>ETF 선정과 주봉 판정 기준</summary>
-      <p>SPY를 시장 기준으로 함께 봅니다. 대분류는 미국 S&amp;P 500의 11개 GICS 섹터 ETF이고, 중분류는 해당 업종의 미국 주식에 노출되는 대표 ETF입니다. 유틸리티는 대분류로 표시합니다.</p>
+      <p>SPY를 시장 기준으로 함께 봅니다. 대분류는 S&amp;P 500의 11개 GICS 섹터입니다. 각 대분류 아래에 세부 업종과 투자 테마를 묶었습니다. 모든 ETF는 미국 상장이며, 글로벌 종목에 투자하는 테마는 차트 위에 투자 범위를 표시합니다.</p>
+      <p>기초지수의 종목 선정 기준과 편입 범위가 비슷한 상품은 한 줄로 묶고, 비교 가능한 후보 중 큰 운용사의 상품을 우선합니다. 대형 운용사 상품군에서 찾기 어려운 테마는 전문 운용사에서 보완합니다. 여러 대분류에 걸친 테마는 주 분류에 한 번만 표시하고 관련 분야에서 검색할 수 있습니다. 전용 ETF 미확인은 이 대시보드에서 해당 분야의 전용 상품을 아직 확인하지 못했다는 뜻입니다.</p>
       <p>미국 동부시간 기준 각 주의 마지막 정규장 마감까지 일봉이 들어온 경우 주봉을 계산합니다. 휴장으로 짧아진 주는 그 주의 마지막 거래일이 기준입니다. 주식분할을 반영한 주간 종가로 4·13·26·52주 단순이동평균을 계산합니다. 4주선 &gt; 13주선 &gt; 26주선 &gt; 52주선은 정배열, 반대 순서는 역배열, 그 외는 혼조입니다.</p>
       <p>정배열 유지 기간은 처음 정배열로 확인된 주의 마지막 거래일을 1일차로 잡아 기준 주 마감일까지 미국 거래일을 셉니다. 과거 이력의 시작 전부터 정배열이었을 수 있으면 ‘최소’로 표시합니다. 차트는 최대 216주이며 이동평균선은 계산에 필요한 이력이 확보된 시점부터 표시합니다.</p>
       <p>4개 이평선의 가능한 6개 쌍에서 단기선이 장기선보다 높은 쌍의 개수를 셉니다. 4주 전보다 개수가 늘면 개선, 줄면 악화입니다. 개수가 같으면 4주선의 52주선 대비 괴리율 변화가 +0.5%p 이상일 때 개선, −0.5%p 이하일 때 악화, 그 사이는 유지입니다. 주봉 데이터는 SPY 기준과 같은 주로 비교하며, 이력이 부족하면 판정을 보류합니다.</p>
-      <p class="source-links"><a href="https://getmarkethistory.com/docs/guides/historical-stock-market-data/" target="_blank" rel="noopener noreferrer">일봉 출처 · Market History</a> <a href="https://www.ssga.com/us/en/individual/capabilities/equities/sector-investing/gics-sector-and-industry-map" target="_blank" rel="noopener noreferrer">State Street 업종 분류</a> <a href="https://www.ishares.com/us/products/etf-investments" target="_blank" rel="noopener noreferrer">iShares ETF</a> <a href="https://www.invesco.com/us/en/financial-products/etfs/invesco-food-beverage-etf.html" target="_blank" rel="noopener noreferrer">Invesco PBJ</a></p>
+      <p class="source-links"><a href="https://getmarkethistory.com/docs/guides/historical-stock-market-data/" target="_blank" rel="noopener noreferrer">일봉 · Market History</a> <a href="https://docs.alpaca.markets/reference/stockbars" target="_blank" rel="noopener noreferrer">과거 주봉 · Alpaca</a> <a href="https://www.ssga.com/us/en/individual/capabilities/equities/sector-investing/gics-sector-and-industry-map" target="_blank" rel="noopener noreferrer">State Street 업종 분류</a> <a href="https://www.ishares.com/us/products/etf-investments" target="_blank" rel="noopener noreferrer">iShares ETF</a> <a href="https://www.globalxetfs.com/explore/" target="_blank" rel="noopener noreferrer">Global X ETF</a></p>
     </details>
   </section>
 

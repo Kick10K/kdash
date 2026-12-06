@@ -6,6 +6,7 @@ settings.sh
 .venv/
 work/
 /docs/data/us-weekly-local/
+/docs/data/us-weekly/* [0-9]*.png
 .DS_Store
 data/launchd.log
 data/launchd_error.log

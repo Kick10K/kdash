@@ -66,11 +66,12 @@ def read_bars(text: str, ticker: str) -> dict:
     return bars
 
 
-def update_bars(session: requests.Session, ticker: str, path: Path, today: dt.date) -> dict:
+def update_bars(session: requests.Session, ticker: str, path: Path, today: dt.date, *, recent_only=False) -> dict:
     cached = read_bars(path.read_text(), ticker) if path.exists() else {}
     # The undated sample has 100 sessions and can refresh an existing history.
     # Keyless dated history has its own one-per-30-second limit.
-    params = {} if len(cached) >= 451 and max(cached) >= (today - dt.timedelta(days=120)).isoformat() else {
+    cache_is_current = len(cached) >= 451 and max(cached) >= (today - dt.timedelta(days=120)).isoformat()
+    params = {} if recent_only or cache_is_current else {
         "start": (today - dt.timedelta(days=729)).isoformat(), "end": today.isoformat(), "limit": 1000,
     }
     for attempt in range(3):

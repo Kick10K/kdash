@@ -17,6 +17,7 @@ from us_mmt import (
     CACHE_DIR, FUNDS, NY, OUT_DIR as MMT_DIR, SPLITS, adjusted_bars, average,
     draw_chart, read_bars, update_bars,
 )
+from us_weekly_funds import ALTERNATIVES, COVERAGE_GAPS, THEMES
 
 OUT_DIR = MMT_DIR.with_name("us-weekly")
 LOCAL_OUT_DIR = MMT_DIR.with_name("us-weekly-local")
@@ -30,7 +31,12 @@ ADDITIONAL_FUNDS = (
     ("XHS", "헬스케어 서비스", "헬스케어", "industry"),
     ("REZ", "주거·헬스케어·셀프스토리지 리츠", "부동산", "industry"),
 )
-WEEKLY_FUNDS = (*ADDITIONAL_FUNDS[:1], *FUNDS, *ADDITIONAL_FUNDS[1:])
+COMPARISON_FUNDS = tuple(fund for group in ALTERNATIVES.values() for fund in group)
+THEME_BY_TICKER = {fund.ticker: fund for fund in (*THEMES, *COMPARISON_FUNDS)}
+WEEKLY_FUNDS = (
+    *ADDITIONAL_FUNDS[:1], *FUNDS, *ADDITIONAL_FUNDS[1:],
+    *((fund.ticker, fund.name, fund.sector, "theme") for fund in THEMES),
+)
 LINES = ((4, "#136cbc"), (13, "#087c64"), (26, "#a55e00"), (52, "#7439a1"))
 PERIODS = tuple(p for p, _ in LINES)
 CHART_WEEKS = 216
@@ -148,7 +154,8 @@ def read_history(ticker, session, today, cache_only):
     path = CACHE_DIR / f"{ticker}.ndjson"
     if not cache_only:
         try:
-            return update_bars(session, ticker, path, today)
+            use_archive = ticker in THEME_BY_TICKER and (HISTORY_DIR / f"{ticker}.json").exists()
+            return update_bars(session, ticker, path, today, recent_only=use_archive)
         except (OSError, ValueError, KeyError, requests.RequestException) as error:
             print(f"[미국 주봉] {ticker} 조회 실패: {error}")
     return read_bars(path.read_text(encoding="utf-8"), ticker) if path.exists() else {}
@@ -158,22 +165,25 @@ def build_weekly(existing=None, *, cache_only=False, now=None):
     now = now or dt.datetime.now(NY)
     histories = dict(existing or {})
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    tickers = [ticker for ticker, *_ in WEEKLY_FUNDS]
+    tickers.extend(fund.ticker for fund in COMPARISON_FUNDS)
     with requests.Session() as session:
-        for ticker, *_ in WEEKLY_FUNDS:
+        for ticker in tickers:
             if ticker not in histories:
                 histories[ticker] = read_history(ticker, session, now.astimezone(NY).date(), cache_only)
     if not histories["SPY"]:
         raise RuntimeError("미국 주봉 기준 ETF SPY의 일봉 자료가 없습니다.")
     earliest = dt.date.fromisoformat(min(day for bars in histories.values() for day in bars))
-    weeks = completed_weeks(earliest, now)
+    has_archive = HISTORY_DIR.exists() and any(HISTORY_DIR.glob("*.json"))
+    start = min(earliest, now.astimezone(NY).date() - dt.timedelta(weeks=320)) if has_archive else earliest
+    weeks = completed_weeks(start, now)
     benchmark = weekly_bars(histories["SPY"], weeks)
     if not benchmark:
         raise RuntimeError("수신을 마친 미국 주봉이 없습니다.")
     as_of = max(benchmark)
     publish_snapshot(histories, weeks, as_of, OUT_DIR)
-    if HISTORY_DIR.exists() and any(HISTORY_DIR.glob("*.json")):
-        local_weeks = completed_weeks(min(earliest, now.astimezone(NY).date() - dt.timedelta(weeks=320)), now)
-        publish_snapshot(histories, local_weeks, as_of, LOCAL_OUT_DIR, local=True)
+    if has_archive:
+        publish_snapshot(histories, weeks, as_of, LOCAL_OUT_DIR, local=True)
 
 
 def publish_snapshot(histories, weeks, as_of, output, *, local=False):
@@ -182,13 +192,23 @@ def publish_snapshot(histories, weeks, as_of, output, *, local=False):
     output.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=output) as tmp:
         stage = Path(tmp)
-        for ticker, name, sector, level in WEEKLY_FUNDS:
+        alternatives = [
+            (fund.ticker, fund.name, fund.sector, "theme")
+            for fund in COMPARISON_FUNDS
+        ]
+        by_ticker = {}
+        for ticker, name, sector, level in (*WEEKLY_FUNDS, *alternatives):
             adjusted = adjusted_bars(ticker, histories[ticker], as_of)
             rows = weekly_bars(adjusted, weeks)
-            if local:
+            try:
                 rows = add_archived_weeks(ticker, rows, weeks, as_of)
+            except (OSError, ValueError, TypeError) as error:
+                print(f"[미국 주봉] {ticker} 과거 이력 제외: {error}")
             fund = {"ticker": ticker, "name": name, "sector": sector, "level": level,
                     "lastWeek": max(rows, default=None)}
+            if ticker in THEME_BY_TICKER:
+                theme = THEME_BY_TICKER[ticker]
+                fund.update(issuer=theme.issuer, exposure=theme.exposure, related=theme.related)
             # A sudden daily discontinuity is checked before mixing prices across a potential split.
             recent = [row[3] for row in list(adjusted.values())[-300:]]
             if all(.65 < b / a < 1.5 for a, b in zip(recent, recent[1:])):
@@ -214,12 +234,18 @@ def publish_snapshot(histories, weeks, as_of, output, *, local=False):
                         f"window.KD_WEEKLY_SERIES[{json.dumps(ticker)}]="
                         + json.dumps(payload, separators=(",", ":")) + ";\n",
                         encoding="utf-8")
+            by_ticker[ticker] = fund
+        for ticker, *_ in WEEKLY_FUNDS:
+            fund = by_ticker[ticker]
+            if ticker in ALTERNATIVES:
+                fund["alternatives"] = [by_ticker[item.ticker] for item in ALTERNATIVES[ticker]]
             funds.append(fund)
         available = sum("status" in row for row in funds)
         if not available:
             raise RuntimeError("주봉 배열을 계산할 수 있는 ETF가 없습니다.")
         payload = {"date": as_of, "lastCompletedWeek": max(weeks), "periods": PERIODS,
-                   "lookback": LOOKBACK, "gapThreshold": GAP_THRESHOLD, "funds": funds, "localHistory": local}
+                   "lookback": LOOKBACK, "gapThreshold": GAP_THRESHOLD, "funds": funds,
+                   "coverageGaps": COVERAGE_GAPS, "localHistory": local}
         snapshot = stage / "snapshot.js"
         snapshot.write_text("window.KD_US_WEEKLY=" + json.dumps(payload, ensure_ascii=False, separators=(",", ":")) +
                             ";\n", encoding="utf-8")
