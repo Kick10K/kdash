@@ -70,23 +70,6 @@ def pair_score(averages):
     return sum(a > b and not isclose(a, b, rel_tol=1e-12) for a, b in combinations(averages, 2))
 
 
-def alignment_age(rows, dates, weeks):
-    """Count NYSE sessions from the first qualifying weekly close, inclusive."""
-    length = max(PERIODS)
-    days = 1
-    first = dates[-1]
-    for end in range(len(dates) - 1, 0, -1):
-        window = dates[max(0, end-length):end]
-        if len(window) < length or any(day not in rows for day in window):
-            return {"start": first, "days": days, "lowerBound": True}
-        closes = [rows[day][3] for day in window]
-        if pair_score([average(closes, period, length) for period in PERIODS]) < 6:
-            return {"start": first, "days": days, "lowerBound": False}
-        days += len(weeks[first])
-        first = dates[end-1]
-    return {"start": first, "days": days, "lowerBound": True}
-
-
 def monday(day):
     date = dt.date.fromisoformat(day)
     return (date - dt.timedelta(days=date.weekday())).isoformat()
@@ -137,9 +120,40 @@ def metrics(rows, dates):
             "status": status, "score": score, **trend}
 
 
+def campaign_runs(averages):
+    """Start at full alignment and keep the phase through the 4/26 exit close."""
+    runs = []
+    active = None
+    previous_known = False
+    above_13 = False
+    for i, means in enumerate(averages):
+        if any(mean is None for mean in means):
+            if active is not None:
+                active["exitReason"] = "gap"
+                active = None
+            previous_known = False
+            continue
+        short, thirteen, twenty_six, _ = means
+        if active is None and pair_score(means) == 6:
+            active = {"start": i, "end": i, "warnings": [], "lowerBound": not previous_known}
+            above_13 = True
+            runs.append(active)
+        if active is not None:
+            active["end"] = i
+            if not isclose(short, thirteen, rel_tol=1e-12):
+                if above_13 and short < thirteen:
+                    active["warnings"].append(i)
+                above_13 = short > thirteen
+            if short < twenty_six and not isclose(short, twenty_six, rel_tol=1e-12):
+                active["exitReason"] = "cross"
+                active = None
+        previous_known = True
+    return runs
+
+
 def chart_points(rows, dates, count):
     points = []
-    runs = []
+    averages = []
     first_visible = len(dates) - count
     for i, day in enumerate(dates):
         means = []
@@ -148,20 +162,11 @@ def chart_points(rows, dates, count):
             mean = sum(rows[d][3] for d in window) / period if (
                 len(window) == period and all(d in rows for d in window)) else None
             means.append(mean)
-        if all(mean is not None for mean in means) and pair_score(means) == 6:
-            if runs and runs[-1][1] == i - 1:
-                runs[-1][1] = i
-            else:
-                runs.append([i, i])
+        averages.append(means)
         if i >= first_visible:
             points.append([day, *rows.get(day, (None,) * 4),
                            *(round(mean, 4) if mean is not None else None for mean in means)])
-    bands = [
-        [start - first_visible, end - first_visible, round((end - start + 1) * 12 / 52, 1),
-         round((rows[dates[end]][3] / rows[dates[start]][3] - 1) * 100, 1)]
-        for start, end in runs if end >= first_visible
-    ]
-    return points, bands
+    return points, [run for run in campaign_runs(averages) if run["end"] >= first_visible]
 
 
 def read_history(ticker, session, today, cache_only):
@@ -234,28 +239,33 @@ def publish_snapshot(daily, weeks, as_of, output, sessions, signals, *, local=Fa
             if all(.65 < b / a < 1.5 for a, b in zip(recent, recent[1:])):
                 fund.update(metrics(rows, dates))
             if "status" in fund:
-                if fund["status"] == "up":
-                    fund["age"] = alignment_age(rows, dates, weeks)
                 first = dates.index(min(rows))
                 fund["chartWeeks"] = min(CHART_WEEKS, len(dates)-first)
                 chart_dates = dates[first:]
-                points, bands = chart_points(rows, chart_dates, fund["chartWeeks"])
-                fund["alignmentPhases"] = phase_details(bands, rows, chart_dates, fund["chartWeeks"], adjusted,
-                                                        sessions, signals[ticker], metrics)
+                points, runs = chart_points(rows, chart_dates, fund["chartWeeks"])
+                phases = phase_details(runs, rows, chart_dates, fund["chartWeeks"], adjusted, sessions, signals[ticker])
+                fund["alignmentPhases"] = phases
+                if phases and phases[-1]["end"] == as_of and not phases[-1].get("exitReason"):
+                    phase = phases[-1]
+                    fund["age"] = {"start": phase["start"], "days": sum(day >= phase["start"] for day in sessions),
+                                   "lowerBound": phase["lowerBound"]}
+                bands = [phase["range"] for phase in phases]
+                warnings = [mark["index"] for phase in phases for mark in phase["warnings"] if mark["index"] >= 0]
                 fund["from"] = chart_dates[-fund["chartWeeks"]]
                 fund["chart"] = f"{ticker}.png"
                 draw_chart(stage / fund["chart"], rows, chart_dates, sessions=fund["chartWeeks"], lines=LINES,
-                           alignment_bands=bands)
+                           alignment_bands=bands, alignment_warnings=warnings)
                 fund["mobileChart"] = f"{ticker}-mobile.png"
                 draw_chart(stage / fund["mobileChart"], rows, chart_dates, compact=True,
-                           sessions=fund["chartWeeks"], lines=LINES, alignment_bands=bands)
+                           sessions=fund["chartWeeks"], lines=LINES, alignment_bands=bands,
+                           alignment_warnings=warnings)
                 if local:
                     fund["series"] = f"{ticker}-series.js"
                     previous_week_index = len(chart_dates) - fund["chartWeeks"] - 1
                     previous_week = rows.get(chart_dates[previous_week_index]) if previous_week_index >= 0 else None
                     payload = {"ticker": ticker, "date": as_of,
                                "previousClose": previous_week[3] if previous_week else None,
-                               "points": points, "alignmentBands": bands}
+                               "points": points}
                     (stage / fund["series"]).write_text(
                         "window.KD_WEEKLY_SERIES=window.KD_WEEKLY_SERIES||{};"
                         f"window.KD_WEEKLY_SERIES[{json.dumps(ticker)}]="

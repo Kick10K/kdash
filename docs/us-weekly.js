@@ -149,7 +149,7 @@
     find("age").hidden = !fund.age;
     showInteractive(dataPath, fund, snapshot.date, version);
     if (fund.age) {
-      const start = fund.age.lowerBound ? "확인 가능한 정배열 시작" : "정배열 시작";
+      const start = fund.age.lowerBound ? "확인 가능한 공세 시작" : "공세 시작";
       find("age").textContent = `${start} ${fund.age.start} ET · ${ageLabel(fund.age)}`;
     }
     find("detail-badges").replaceChildren(badge(statuses, fund.status, "자료 부족"),
@@ -213,7 +213,7 @@
       symbol.append(expand);
     }
     alignment.append(badge(statuses, fund.status, "자료 부족"));
-    if (fund.age) alignment.append(node("div", ageLabel(fund.age), "muted"));
+    if (fund.age) alignment.append(node("div", `공세 ${ageLabel(fund.age)}`, "muted"));
     else if (fund.score != null) alignment.append(node("div", `${fund.score}/6쌍`, "muted"));
     trend.append(badge(directions, fund.direction, "–"));
     if (fund.direction) trend.append(node("div", fund.scoreChange

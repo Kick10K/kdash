@@ -159,54 +159,9 @@ def peer_percentile(value, peers):
     return sum(1 if peer < value else .5 if peer == value else 0 for peer in peers) * 100 / len(peers)
 
 
-def draw_alignment_labels(ax, bands, compact):
-    from matplotlib.font_manager import FontProperties, findfont
-
-    font = FontProperties(size=6 if compact else 7)
-    korean = False
-    for family in ("Apple SD Gothic Neo", "Noto Sans CJK KR", "NanumGothic", "Malgun Gothic"):
-        try:
-            font.set_file(findfont(family, fallback_to_default=False))
-            korean = True
-            break
-        except ValueError:
-            continue
-    renderer = ax.figure.canvas.get_renderer()
-    spacing = ax.transData.transform((1, 0))[0] - ax.transData.transform((0, 0))[0]
-    lane_ends = [-math.inf, -math.inf]
-    lower, upper = ax.get_xlim()
-    for start, end, months, _ in bands:
-        label = f"{months:.1f}개월" if korean else f"{months:.1f} mo"
-        left, right = max(-.5, start - .5) + .35, end + .15
-        width = (right - left) * spacing
-        text_width = renderer.get_text_width_height_descent(label, font, False)[0]
-        if width < text_width + 6:
-            continue
-        half_label = (text_width / 2 + 3) / spacing
-        if upper - lower < 2 * half_label:
-            continue
-        center = max(lower + half_label, min(upper - half_label, (left + right) / 2))
-        lane = next((i for i, limit in enumerate(lane_ends)
-                     if limit + 6 / spacing <= min(left, center - half_label)), None)
-        if lane is None:
-            continue
-        lane_ends[lane] = max(right, center + half_label)
-        axis = ax.get_xaxis_transform()
-        color = "#22604c"
-        inline = min(center - left, right - center) >= half_label + 10 / spacing
-        label_y = .95 - .074 * lane
-        arrow_y = label_y if inline else label_y - .025
-        ax.annotate("", (right, arrow_y), (left, arrow_y), xycoords=axis, textcoords=axis,
-                    arrowprops={"arrowstyle": "<->" if start >= 0 else "->", "color": color,
-                                "lw": .75, "shrinkA": 0, "shrinkB": 0}, zorder=4)
-        ax.text(center, label_y, label, transform=axis, color=color, fontproperties=font,
-                ha="center", va="center", zorder=5,
-                bbox={"facecolor": "#e4f4eb", "edgecolor": "none", "pad": 1})
-
-
 def draw_chart(path: Path, bars: dict, dates: list[str], *, compact=False,
                sessions=SESSION_COUNT, lines=((50, "#17559d"), (150, "#a55e00"), (200, "#7439a1")),
-               alignment_bands=()):
+               alignment_bands=(), alignment_warnings=()):
     from matplotlib.backends.backend_agg import FigureCanvasAgg
     from matplotlib.collections import LineCollection
     from matplotlib.figure import Figure
@@ -221,6 +176,8 @@ def draw_chart(path: Path, bars: dict, dates: list[str], *, compact=False,
     ax = fig.subplots()
     for start, end, *_ in alignment_bands:
         ax.axvspan(max(-.5, start - .5), end + .5, facecolor="#e4f4eb", linewidth=0, zorder=0)
+    for index in alignment_warnings:
+        ax.axvline(index, color="#a9602a", linewidth=.85, linestyle=(0, (4, 3)), zorder=1.8)
     ranges = []
     for i in indices:
         row = bars.get(dates[i])
@@ -250,8 +207,6 @@ def draw_chart(path: Path, bars: dict, dates: list[str], *, compact=False,
     for spine in ax.spines.values():
         spine.set_visible(False)
     fig.subplots_adjust(left=.035, right=.83 if compact else .9, top=.96, bottom=.13 if compact else .12)
-    if alignment_bands:
-        draw_alignment_labels(ax, alignment_bands, compact)
     fig.savefig(path)
 
 

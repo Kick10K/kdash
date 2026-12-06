@@ -7,10 +7,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="market-nav.css">
-<link rel="stylesheet" href="us.css?v=12">
+<link rel="stylesheet" href="us.css?v=13">
 <script src="us.js" defer></script>
-<script src="us-weekly-chart.js?v=5" defer></script>
-<script src="us-weekly.js?v=6" defer></script>
+<script src="us-weekly-chart.js?v=6" defer></script>
+<script src="us-weekly.js?v=7" defer></script>
 </head>
 <body>
 <header class="market-header">
@@ -45,7 +45,8 @@
             <span><i class="up"></i><i class="down"></i>주봉</span>
             <span><i class="ma4w"></i>4주선</span><span><i class="ma13w"></i>13주선</span>
             <span><i class="ma26w"></i>26주선</span><span><i class="ma52w"></i>52주선</span>
-            <span><i class="weekly-alignment-key"></i>정배열 구간</span>
+            <span><i class="weekly-alignment-key"></i>공세 구간</span>
+            <span><i class="weekly-warning-key"></i>4·13 데드크로스</span>
           </div>
           <div id="weekly-chart-home">
             <div id="weekly-interactive" hidden>
@@ -58,13 +59,22 @@
               <div id="weekly-chart-canvas" aria-label="인터랙티브 ETF 주봉 차트"></div>
               <p class="weekly-chart-credit muted">TradingView Lightweight Charts™ · © 2025 <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView, Inc.</a></p>
             </div>
-          </div>
-          <div id="weekly-static-area">
-            <picture>
-              <source id="weekly-mobile-chart" media="(max-width:550px)" width="638" height="456">
-              <img id="weekly-chart" width="1305" height="543" alt="">
-            </picture>
-            <div id="weekly-static-phases" role="group" aria-label="정배열 구간 상세"></div>
+            <div id="weekly-static-area">
+              <div class="weekly-interactive-toolbar" role="group" aria-label="웹 주봉 확대·축소">
+                <button class="close" id="weekly-static-zoom-out" type="button" aria-label="차트 축소" disabled>−</button>
+                <button class="close" id="weekly-static-zoom-in" type="button" aria-label="차트 확대">+</button>
+                <button class="close" id="weekly-static-fit" type="button">전체 기간</button>
+              </div>
+              <div id="weekly-static-viewport" tabindex="0" role="region" aria-label="ETF 주봉 차트">
+                <div id="weekly-static-plot">
+                  <picture>
+                    <source id="weekly-mobile-chart" media="(max-width:550px)" width="638" height="456">
+                    <img id="weekly-chart" width="1305" height="543" alt="">
+                  </picture>
+                  <div id="weekly-static-phases" role="group" aria-label="공세 구간 상세"></div>
+                </div>
+              </div>
+            </div>
           </div>
           <p class="muted" id="weekly-change"></p>
           <p class="muted" id="weekly-age" hidden></p>
@@ -137,9 +147,9 @@
       <p>SPY를 시장 기준으로 함께 봅니다. 대분류는 S&amp;P 500의 11개 GICS 섹터입니다. 각 대분류 아래에 세부 업종과 투자 테마를 묶었습니다. 모든 ETF는 미국 상장이며, 글로벌 종목에 투자하는 테마는 차트 위에 투자 범위를 표시합니다.</p>
       <p>기초지수의 종목 선정 기준과 편입 범위가 비슷한 상품은 한 줄로 묶고, 비교 가능한 후보 중 큰 운용사의 상품을 우선합니다. 대형 운용사 상품군에서 찾기 어려운 테마는 전문 운용사에서 보완합니다. 여러 대분류에 걸친 테마는 주 분류에 한 번만 표시하고 관련 분야에서 검색할 수 있습니다. 전용 ETF 미확인은 이 대시보드에서 해당 분야의 전용 상품을 아직 확인하지 못했다는 뜻입니다.</p>
       <p>미국 동부시간 기준 각 주의 마지막 정규장 마감까지 일봉이 들어온 경우 주봉을 계산합니다. 휴장으로 짧아진 주는 그 주의 마지막 거래일이 기준입니다. 주식분할을 반영한 주간 종가로 4·13·26·52주 단순이동평균을 계산합니다. 4주선 &gt; 13주선 &gt; 26주선 &gt; 52주선은 정배열, 반대 순서는 역배열, 그 외는 혼조입니다.</p>
-      <p>정배열 유지 기간은 처음 정배열로 확인된 주의 마지막 거래일을 1일차로 잡아 기준 주 마감일까지 미국 거래일을 셉니다. 과거 이력의 시작 전부터 정배열이었을 수 있으면 ‘최소’로 표시합니다. 차트는 최대 216주이며 이동평균선은 계산에 필요한 이력이 확보된 시점부터 표시합니다.</p>
-      <p>차트의 정배열 구간은 포함된 주봉 수를 52주당 12개월로 환산해 표시합니다. 구간 상세의 수익률은 시작 주 종가 대비 마지막 정배열 주 종가의 변화율입니다.</p>
-      <p>구간 상세의 최고가 상승률과 최대낙폭은 정배열 시작 주 종가 이후를 봅니다. 일봉이 모두 있으면 일봉 고가와 종가를, 일부 빠져 있으면 이후 주봉 고가와 주간 종가를 사용합니다. 최대낙폭은 먼저 기록된 종가 고점 대비 이후 종가 저점의 최대 하락률입니다. 일봉 MMT는 기존 비교군의 상대강도를 포함한 8개 조건을 적용합니다. 탈락일 종가 청산 수익률은 구간 내 첫 MMT 충족이 확인된 날의 종가 기준이며 수수료는 제외합니다.</p>
+      <p>공세는 주간 마감에서 4·13·26·52주선이 정배열이 된 주에 시작합니다. 4주선이 13주선 아래로 내려가면 점선을 표시합니다. 4주선이 26주선 아래로 내려간 주의 종가에 공세를 종료하며 해당 주봉도 구간에 포함합니다. 공세 진행 중에는 시작 주 마지막 거래일을 1일차로 잡아 미국 거래일을 셉니다. 이력 시작 시점부터 이미 정배열이면 ‘최소’로 표시합니다.</p>
+      <p>차트의 공세 기간은 포함된 주봉 수를 52주당 12개월로 환산합니다. 화살표 아래는 공세 시작 주 종가 대비 구간 최고가 상승률입니다. 구간 폭이 좁으면 확대했을 때 표시됩니다. 팝업의 구간 수익률은 시작 주 종가에서 종료 주 종가까지의 변화율이며, 진행 중에는 최신 주간 종가를 사용합니다.</p>
+      <p>최고가와 최대낙폭은 공세 시작 주 종가 이후를 봅니다. 일봉이 모두 있으면 일봉 고가와 종가를, 일부 빠져 있으면 이후 주봉 고가와 주간 종가를 사용합니다. 최대낙폭은 먼저 기록된 종가 고점 대비 이후 종가 저점의 최대 하락률입니다. 일봉 MMT 달성일은 기존 비교군의 상대강도를 포함한 8개 조건으로 계산합니다.</p>
       <p>4개 이평선의 가능한 6개 쌍에서 단기선이 장기선보다 높은 쌍의 개수를 셉니다. 4주 전보다 개수가 늘면 개선, 줄면 악화입니다. 개수가 같으면 4주선의 52주선 대비 괴리율 변화가 +0.5%p 이상일 때 개선, −0.5%p 이하일 때 악화, 그 사이는 유지입니다. 주봉 데이터는 SPY 기준과 같은 주로 비교하며, 이력이 부족하면 판정을 보류합니다.</p>
       <p class="source-links"><a href="https://getmarkethistory.com/docs/guides/historical-stock-market-data/" target="_blank" rel="noopener noreferrer">최근 일봉 · Market History</a> <a href="https://docs.alpaca.markets/us/reference/stockbars" target="_blank" rel="noopener noreferrer">과거 일봉·주봉 · Alpaca</a> <a href="https://www.ssga.com/us/en/individual/capabilities/equities/sector-investing/gics-sector-and-industry-map" target="_blank" rel="noopener noreferrer">State Street 업종 분류</a> <a href="https://www.ishares.com/us/products/etf-investments" target="_blank" rel="noopener noreferrer">iShares ETF</a> <a href="https://www.globalxetfs.com/explore/" target="_blank" rel="noopener noreferrer">Global X ETF</a></p>
     </details>

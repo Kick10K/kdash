@@ -95,6 +95,9 @@ td:nth-child(2),td:nth-child(3){white-space:nowrap}
 .weekly-means>div{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:6px}
 .weekly-means dt{color:var(--muted);font-size:11px}
 .legend .weekly-alignment-key{height:9px;background:var(--ok-soft);border:1px solid var(--ok)}
+.legend .weekly-warning-key{height:0;background:none;border-top:2px dashed var(--weekly-warning)}
+:root{--weekly-warning:#a9602a}
+@media(prefers-color-scheme:dark){:root{--weekly-warning:#efab68}}
 .weekly-means dd{margin:0;font-weight:700;overflow-wrap:anywhere}
 #weekly-chart{display:block;width:100%;height:auto;border-radius:6px;border:1px solid var(--line);background:white}
 #weekly-change,#weekly-age{margin-top:6px}
@@ -107,16 +110,29 @@ td:nth-child(2),td:nth-child(3){white-space:nowrap}
 .weekly-price-change[data-direction=up]{color:var(--ok)}
 .weekly-price-change[data-direction=down]{color:var(--risk)}
 #weekly-chart-canvas{height:clamp(230px,36vw,450px);width:100%;border:1px solid var(--line);border-radius:6px;overflow:hidden}
-#weekly-chart-canvas,#weekly-static-area{position:relative}
+#weekly-chart-canvas,#weekly-static-area,#weekly-static-plot{position:relative}
 #weekly-chart-canvas:has(.weekly-phase-tooltip:not([hidden])){overflow:visible}
+#weekly-static-viewport{aspect-ratio:1305 / 543;overflow-x:auto;overflow-y:hidden;border-radius:6px}
+#weekly-static-plot,#weekly-static-plot picture{height:100%;display:block}
+#weekly-static-plot #weekly-chart{height:100%}
 #weekly-static-phases{position:absolute;inset:4% 0 12%;pointer-events:none}
-#weekly-static-phases button{position:absolute;top:0;height:100%;padding:0;border:0;background:transparent;pointer-events:auto}
+#weekly-static-phases button{position:absolute;top:0;height:100%;padding:0;border:0;background:transparent;pointer-events:auto;container-type:inline-size}
+.weekly-static-phase-caption{position:absolute;inset:5px 4px auto;display:none;color:#22604c;font-size:11px;font-weight:600;line-height:1.25;text-align:center;white-space:nowrap}
+.weekly-static-phase-duration{display:flex;gap:3px;align-items:center;justify-content:space-between}
+.weekly-static-phase-duration::before{content:"←"}
+.weekly-static-phase-duration::after{content:"→"}
+@container (min-width:70px){
+  .weekly-static-phase-caption{display:grid;gap:2px}
+}
 .weekly-phase-tooltip{position:absolute;z-index:2;max-width:min(340px,calc(100% - 8px));padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);box-shadow:0 3px 12px #0003;pointer-events:none;font-size:12px}
 .weekly-phase-tooltip strong,.weekly-phase-tooltip dt{font-weight:700}
 .weekly-phase-tooltip dl{margin:4px 0 0}
 .weekly-phase-tooltip dl>div{display:flex;flex-wrap:wrap;gap:0 6px;justify-content:space-between;border-top:1px solid var(--line);padding:3px 0}
 .weekly-phase-tooltip dd{margin:0}
-@media(max-width:550px){#weekly-static-phases{bottom:13%}}
+@media(max-width:550px){
+  #weekly-static-viewport{aspect-ratio:638 / 456}
+  #weekly-static-phases{bottom:13%}
+}
 .weekly-chart-credit{text-align:right;margin-top:4px}
 #weekly-chart-dialog{width:min(1100px,calc(100% - 16px));padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--fg)}
 #weekly-chart-dialog::backdrop{background:#0008}
