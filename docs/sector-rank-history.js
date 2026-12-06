@@ -10,7 +10,6 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink}) 
   const periods = {
     3: {index: 7, base: "m1", name: "월간 수익률"},
     4: {index: 8, base: "m3", name: "3개월 누적 수익률"},
-    5: {index: 9, base: "m6", name: "6개월 누적 수익률"},
     6: {index: 10, base: "m2", name: "2개월 누적 수익률"},
   };
   const selections = {middle: new Map(), major: new Map()};
