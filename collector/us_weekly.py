@@ -5,19 +5,22 @@ from __future__ import annotations
 import datetime as dt
 from itertools import combinations
 import json
-from math import isclose
+from math import isclose, prod
 from pathlib import Path
+from statistics import median
 from tempfile import TemporaryDirectory
 
 import pandas_market_calendars as mcal
 import requests
 
 from us_mmt import (
-    CACHE_DIR, FUNDS, NY, OUT_DIR as MMT_DIR, adjusted_bars, average,
+    CACHE_DIR, FUNDS, NY, OUT_DIR as MMT_DIR, SPLITS, adjusted_bars, average,
     draw_chart, read_bars, update_bars,
 )
 
 OUT_DIR = MMT_DIR.with_name("us-weekly")
+LOCAL_OUT_DIR = MMT_DIR.with_name("us-weekly-local")
+HISTORY_DIR = CACHE_DIR.with_name("us-weekly-history")
 ADDITIONAL_FUNDS = (
     ("SPY", "S&P 500", "시장", "benchmark"),
     ("IYZ", "통신 서비스", "커뮤니케이션 서비스", "industry"),
@@ -30,6 +33,7 @@ ADDITIONAL_FUNDS = (
 WEEKLY_FUNDS = (*ADDITIONAL_FUNDS[:1], *FUNDS, *ADDITIONAL_FUNDS[1:])
 LINES = ((4, "#136cbc"), (13, "#087c64"), (26, "#a55e00"), (52, "#7439a1"))
 PERIODS = tuple(p for p, _ in LINES)
+CHART_WEEKS = 216
 LOOKBACK = 4
 GAP_THRESHOLD = .5  # percentage points
 
@@ -57,6 +61,50 @@ def weekly_bars(bars, weeks):
 
 def pair_score(averages):
     return sum(a > b and not isclose(a, b, rel_tol=1e-12) for a, b in combinations(averages, 2))
+
+
+def alignment_age(rows, dates, weeks):
+    """Count NYSE sessions from the first qualifying weekly close, inclusive."""
+    length = max(PERIODS)
+    days = 1
+    first = dates[-1]
+    for end in range(len(dates) - 1, 0, -1):
+        window = dates[max(0, end-length):end]
+        if len(window) < length or any(day not in rows for day in window):
+            return {"start": first, "days": days, "lowerBound": True}
+        closes = [rows[day][3] for day in window]
+        if pair_score([average(closes, period, length) for period in PERIODS]) < 6:
+            return {"start": first, "days": days, "lowerBound": False}
+        days += len(weeks[first])
+        first = dates[end-1]
+    return {"start": first, "days": days, "lowerBound": True}
+
+
+def monday(day):
+    date = dt.date.fromisoformat(day)
+    return (date - dt.timedelta(days=date.weekday())).isoformat()
+
+
+def add_archived_weeks(ticker, recent, weeks, as_of):
+    path = HISTORY_DIR / f"{ticker}.json"
+    if not path.exists() or not recent:
+        return recent
+    by_monday = {monday(day): (o, h, l, c) for day, o, h, l, c in json.loads(path.read_text())}
+    old = {}
+    for day, sessions in weeks.items():
+        bar = by_monday.get(monday(day))
+        if not bar or day > as_of:
+            continue
+        if any(sessions[0] < effective <= day for effective, _ in SPLITS.get(ticker, ())):
+            continue
+        ratio = prod(n for effective, n in SPLITS.get(ticker, ()) if day < effective <= as_of)
+        old[day] = tuple(value / ratio for value in bar)
+    overlap = [abs(old[day][3] / recent[day][3] - 1) for day in old.keys() & recent.keys()]
+    if len(overlap) < 12 or median(overlap) > .005 or max(overlap) > .02:
+        raise ValueError(f"{ticker} Alpaca·Market History 주간 종가 대조 실패")
+    # Prefer the regular-session source. The archive can fill a verified past week,
+    # while the reference week still requires the complete daily feed.
+    return {**{day: bar for day, bar in old.items() if day < as_of}, **recent}
 
 
 def metrics(rows, dates):
@@ -102,20 +150,29 @@ def build_weekly(existing=None, *, cache_only=False, now=None):
                 histories[ticker] = read_history(ticker, session, now.astimezone(NY).date(), cache_only)
     if not histories["SPY"]:
         raise RuntimeError("미국 주봉 기준 ETF SPY의 일봉 자료가 없습니다.")
-    earliest = min(day for bars in histories.values() for day in bars)
-    weeks = completed_weeks(dt.date.fromisoformat(earliest), now)
+    earliest = dt.date.fromisoformat(min(day for bars in histories.values() for day in bars))
+    weeks = completed_weeks(earliest, now)
     benchmark = weekly_bars(histories["SPY"], weeks)
     if not benchmark:
         raise RuntimeError("수신을 마친 미국 주봉이 없습니다.")
     as_of = max(benchmark)
+    publish_snapshot(histories, weeks, as_of, OUT_DIR)
+    if HISTORY_DIR.exists() and any(HISTORY_DIR.glob("*.json")):
+        local_weeks = completed_weeks(min(earliest, now.astimezone(NY).date() - dt.timedelta(weeks=320)), now)
+        publish_snapshot(histories, local_weeks, as_of, LOCAL_OUT_DIR, local=True)
+
+
+def publish_snapshot(histories, weeks, as_of, output, *, local=False):
     dates = [day for day in weeks if day <= as_of]
     funds = []
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=OUT_DIR) as tmp:
+    output.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=output) as tmp:
         stage = Path(tmp)
         for ticker, name, sector, level in WEEKLY_FUNDS:
             adjusted = adjusted_bars(ticker, histories[ticker], as_of)
             rows = weekly_bars(adjusted, weeks)
+            if local:
+                rows = add_archived_weeks(ticker, rows, weeks, as_of)
             fund = {"ticker": ticker, "name": name, "sector": sector, "level": level,
                     "lastWeek": max(rows, default=None)}
             # A sudden daily discontinuity is checked before mixing prices across a potential split.
@@ -123,24 +180,30 @@ def build_weekly(existing=None, *, cache_only=False, now=None):
             if all(.65 < b / a < 1.5 for a, b in zip(recent, recent[1:])):
                 fund.update(metrics(rows, dates))
             if "status" in fund:
+                if fund["status"] == "up":
+                    fund["age"] = alignment_age(rows, dates, weeks)
+                first = dates.index(min(rows))
+                fund["chartWeeks"] = min(CHART_WEEKS, len(dates)-first)
+                chart_dates = dates[max(first, len(dates)-CHART_WEEKS-max(PERIODS)+1):]
+                fund["from"] = chart_dates[-fund["chartWeeks"]]
                 fund["chart"] = f"{ticker}.png"
-                draw_chart(stage / fund["chart"], rows, dates, sessions=52, lines=LINES)
+                draw_chart(stage / fund["chart"], rows, chart_dates, sessions=fund["chartWeeks"], lines=LINES)
                 fund["mobileChart"] = f"{ticker}-mobile.png"
-                draw_chart(stage / fund["mobileChart"], rows, dates, compact=True, sessions=52, lines=LINES)
-                fund["from"] = dates[-52]
+                draw_chart(stage / fund["mobileChart"], rows, chart_dates, compact=True,
+                           sessions=fund["chartWeeks"], lines=LINES)
             funds.append(fund)
         available = sum("status" in row for row in funds)
         if not available:
             raise RuntimeError("주봉 배열을 계산할 수 있는 ETF가 없습니다.")
         payload = {"date": as_of, "lastCompletedWeek": max(weeks), "periods": PERIODS,
-                   "lookback": LOOKBACK, "gapThreshold": GAP_THRESHOLD, "funds": funds}
+                   "lookback": LOOKBACK, "gapThreshold": GAP_THRESHOLD, "funds": funds, "localHistory": local}
         snapshot = stage / "snapshot.js"
         snapshot.write_text("window.KD_US_WEEKLY=" + json.dumps(payload, ensure_ascii=False, separators=(",", ":")) +
                             ";\n", encoding="utf-8")
         for image in stage.glob("*.png"):
-            image.replace(OUT_DIR / image.name)
-        snapshot.replace(OUT_DIR / snapshot.name)
-    print(f"[미국 주봉] {as_of} ET · {available}/{len(funds)}개 판정")
+            image.replace(output / image.name)
+        snapshot.replace(output / snapshot.name)
+    print(f"[미국 주봉{' 로컬' if local else ''}] {as_of} ET · {available}/{len(funds)}개 판정")
 
 
 if __name__ == "__main__":

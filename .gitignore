@@ -5,6 +5,7 @@ __pycache__/
 settings.sh
 .venv/
 work/
+/docs/data/us-weekly-local/
 .DS_Store
 data/launchd.log
 data/launchd_error.log

@@ -7,9 +7,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="market-nav.css">
-<link rel="stylesheet" href="us.css?v=2">
+<link rel="stylesheet" href="us.css?v=3">
 <script src="us.js" defer></script>
-<script src="us-weekly.js?v=1" defer></script>
+<script src="us-weekly.js?v=2" defer></script>
 </head>
 <body>
 <header class="market-header">
@@ -30,39 +30,11 @@
       <a href="#mmt">일봉 MMT 보기</a>
     </div>
     <div class="weekly-screen" id="weekly-screen" hidden>
-      <section class="panel weekly-list" aria-labelledby="weekly-list-title">
-        <div class="section-heading">
-          <h2 id="weekly-list-title">ETF 목록</h2><span class="muted" id="weekly-count" aria-live="polite"></span>
-        </div>
-        <div class="weekly-controls">
-          <div class="seg" id="weekly-level" role="group" aria-label="주봉 업종 분류">
-            <button type="button" data-value="sector" aria-pressed="true">대분류</button>
-            <button type="button" data-value="industry" aria-pressed="false">중분류</button>
-          </div>
-          <select id="weekly-parent" aria-label="중분류의 상위 섹터" hidden>
-            <option value="">모든 섹터</option>
-          </select>
-          <select id="weekly-status" aria-label="주봉 배열 필터">
-            <option value="">전체 배열</option><option value="up">정배열</option>
-            <option value="mixed">혼조</option><option value="down">역배열</option>
-          </select>
-          <select id="weekly-direction" aria-label="주봉 변화 방향 필터">
-            <option value="">전체 방향</option><option value="improving">개선</option>
-            <option value="steady">유지</option><option value="weakening">악화</option>
-          </select>
-        </div>
-        <div class="weekly-table" id="weekly-table">
-          <table>
-            <thead><tr><th scope="col">업종 · ETF</th><th scope="col">현재 배열</th><th scope="col">4주 전 대비</th></tr></thead>
-            <tbody id="weekly-rows"></tbody>
-          </table>
-        </div>
-        <p id="weekly-empty" class="muted" hidden>선택한 조건의 ETF가 없습니다.</p>
-      </section>
       <section class="panel weekly-detail" id="weekly-detail" aria-labelledby="weekly-detail-title">
         <div class="section-heading">
           <div><h2 id="weekly-detail-title" tabindex="-1"></h2><p class="muted" id="weekly-detail-meta"></p></div>
           <div id="weekly-detail-badges"></div>
+          <a class="muted" id="weekly-expand" target="_blank" rel="noopener" hidden>차트 확대</a>
         </div>
         <div id="weekly-chart-block" hidden>
           <dl class="weekly-means" id="weekly-means"></dl>
@@ -76,14 +48,49 @@
             <img id="weekly-chart" width="1305" height="543" alt="">
           </picture>
           <p class="muted" id="weekly-change"></p>
+          <p class="muted" id="weekly-age" hidden></p>
         </div>
         <p class="muted" id="weekly-unavailable" hidden></p>
+      </section>
+      <section class="panel weekly-list" aria-labelledby="weekly-list-title">
+        <div class="section-heading">
+          <h2 id="weekly-list-title">ETF 목록</h2><span class="muted" id="weekly-count" aria-live="polite"></span>
+        </div>
+        <div class="weekly-controls">
+          <div class="seg" id="weekly-level" role="group" aria-label="주봉 업종 분류">
+            <button type="button" data-value="sector" aria-pressed="true">대분류</button>
+            <button type="button" data-value="industry" aria-pressed="false">중분류</button>
+          </div>
+          <select id="weekly-parent" aria-label="중분류의 상위 섹터" hidden>
+            <option value="">모든 섹터</option>
+          </select>
+          <fieldset id="weekly-status">
+            <legend>배열</legend>
+            <label><input type="checkbox" value="up">정배열</label>
+            <label><input type="checkbox" value="mixed">혼조</label>
+            <label><input type="checkbox" value="down">역배열</label>
+          </fieldset>
+          <fieldset id="weekly-direction">
+            <legend>방향</legend>
+            <label><input type="checkbox" value="improving">개선</label>
+            <label><input type="checkbox" value="steady">유지</label>
+            <label><input type="checkbox" value="weakening">악화</label>
+          </fieldset>
+        </div>
+        <div class="weekly-table" id="weekly-table">
+          <table>
+            <thead><tr><th scope="col">업종 · ETF</th><th scope="col">현재 배열</th><th scope="col">4주 전 대비</th></tr></thead>
+            <tbody id="weekly-rows"></tbody>
+          </table>
+        </div>
+        <p id="weekly-empty" class="muted" hidden>선택한 조건의 ETF가 없습니다.</p>
       </section>
     </div>
     <details class="panel methodology">
       <summary>ETF 선정과 주봉 판정 기준</summary>
       <p>SPY를 시장 기준으로 함께 봅니다. 대분류는 미국 S&amp;P 500의 11개 GICS 섹터 ETF이고, 중분류는 해당 업종의 미국 주식에 노출되는 대표 ETF입니다. 유틸리티는 대분류로 표시합니다.</p>
       <p>미국 동부시간 기준 각 주의 마지막 정규장 마감까지 일봉이 들어온 경우 주봉을 계산합니다. 휴장으로 짧아진 주는 그 주의 마지막 거래일이 기준입니다. 주식분할을 반영한 주간 종가로 4·13·26·52주 단순이동평균을 계산합니다. 4주선 &gt; 13주선 &gt; 26주선 &gt; 52주선은 정배열, 반대 순서는 역배열, 그 외는 혼조입니다.</p>
+      <p>정배열 유지 기간은 처음 정배열로 확인된 주의 마지막 거래일을 1일차로 잡아 기준 주 마감일까지 미국 거래일을 셉니다. 과거 이력의 시작 전부터 정배열이었을 수 있으면 ‘최소’로 표시합니다. 차트는 최대 216주이며 이동평균선은 계산에 필요한 이력이 확보된 시점부터 표시합니다.</p>
       <p>4개 이평선의 가능한 6개 쌍에서 단기선이 장기선보다 높은 쌍의 개수를 셉니다. 4주 전보다 개수가 늘면 개선, 줄면 악화입니다. 개수가 같으면 4주선의 52주선 대비 괴리율 변화가 +0.5%p 이상일 때 개선, −0.5%p 이하일 때 악화, 그 사이는 유지입니다. 주봉 데이터는 SPY 기준과 같은 주로 비교하며, 이력이 부족하면 판정을 보류합니다.</p>
       <p class="source-links"><a href="https://getmarkethistory.com/docs/guides/historical-stock-market-data/" target="_blank" rel="noopener noreferrer">일봉 출처 · Market History</a> <a href="https://www.ssga.com/us/en/individual/capabilities/equities/sector-investing/gics-sector-and-industry-map" target="_blank" rel="noopener noreferrer">State Street 업종 분류</a> <a href="https://www.ishares.com/us/products/etf-investments" target="_blank" rel="noopener noreferrer">iShares ETF</a> <a href="https://www.invesco.com/us/en/financial-products/etfs/invesco-food-beverage-etf.html" target="_blank" rel="noopener noreferrer">Invesco PBJ</a></p>
     </details>

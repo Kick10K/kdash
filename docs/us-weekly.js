@@ -6,12 +6,14 @@
   const parent = find("parent");
   const status = find("status");
   const direction = find("direction");
-  const compact = matchMedia("(max-width:850px)");
   const statuses = {up: ["정배열", "good"], mixed: ["혼조", ""], down: ["역배열", "bad"]};
   const directions = {improving: ["개선", "good"], steady: ["유지", ""], weakening: ["악화", "bad"]};
   const usd = new Intl.NumberFormat("en-US", {style: "currency", currency: "USD"});
   const version = Date.now();
   let snapshot, selected, level = "sector";
+  const publicData = "data/us-weekly/";
+  const localPreview = location.protocol === "file:" || ["localhost", "127.0.0.1"].includes(location.hostname);
+  let dataPath = localPreview ? "data/us-weekly-local/" : publicData;
 
   function node(tag, content, className) {
     const el = document.createElement(tag);
@@ -26,8 +28,9 @@
   }
 
   const signed = (value, digits = 0) => (value > 0 ? "+" : "") + value.toFixed(digits);
+  const ageLabel = age => `${age.lowerBound ? "최소 " : ""}${age.days}거래일차`;
 
-  function showFund(fund, fromClick = false) {
+  function showFund(fund) {
     selected = fund.ticker;
     for (const button of find("rows").querySelectorAll("button[data-ticker]")) {
       button.setAttribute("aria-pressed", String(button.dataset.ticker === selected));
@@ -37,17 +40,23 @@
     const available = Boolean(fund.chart);
     find("chart-block").hidden = !available;
     find("unavailable").hidden = available;
+    find("expand").hidden = !available;
+    find("age").hidden = !fund.age;
+    if (fund.age) {
+      const start = fund.age.lowerBound ? "확인 가능한 정배열 시작" : "정배열 시작";
+      find("age").textContent = `${start} ${fund.age.start} ET · ${ageLabel(fund.age)}`;
+    }
     find("detail-badges").replaceChildren(badge(statuses, fund.status, "자료 부족"),
       badge(directions, fund.direction, "비교 자료 부족"));
     find("detail-meta").textContent = available
-      ? `${fund.from} ~ ${snapshot.date} ET · 최근 52주 · USD`
+      ? `${fund.from} ~ ${snapshot.date} ET · ${fund.chartWeeks}주 · USD`
       : `기준 주 ${snapshot.date} ET`;
     if (available) {
-      const base = "data/us-weekly/";
       const chart = find("chart");
       chart.alt = `${fund.ticker} 주간 캔들과 4·13·26·52주 단순이동평균선`;
-      find("mobile-chart").srcset = `${base}${fund.mobileChart}?v=${version}`;
-      chart.src = `${base}${fund.chart}?v=${version}`;
+      find("mobile-chart").srcset = `${dataPath}${fund.mobileChart}?v=${version}`;
+      chart.src = `${dataPath}${fund.chart}?v=${version}`;
+      find("expand").href = chart.src;
       const values = [["주간 종가", fund.close],
         ...snapshot.periods.map((period, i) => [`${period}주선`, fund.averages[i]])];
       find("means").replaceChildren(...values.map(([label, value]) => {
@@ -63,19 +72,17 @@
         ? `이 ETF의 마지막 완료 주는 ${fund.lastWeek}입니다. 기준 주 또는 52주 이력을 확인해야 차트를 표시합니다.`
         : "확인된 주봉 자료가 없습니다.";
     }
-    if (fromClick && compact.matches) {
-      title.focus({preventScroll: true});
-      find("detail").scrollIntoView({block: "start"});
-    }
   }
 
   function render() {
+    const checked = root => new Set([...root.querySelectorAll("input:checked")].map(input => input.value));
+    const arrays = checked(status), directionsSelected = checked(direction);
     const classified = snapshot.funds.filter(fund =>
       fund.level === level || (level === "sector" && fund.level === "benchmark"));
     const visible = classified.filter(fund =>
       (level !== "industry" || !parent.value || fund.sector === parent.value) &&
-      (!status.value || fund.status === status.value) &&
-      (!direction.value || fund.direction === direction.value));
+      (!arrays.size || arrays.has(fund.status)) &&
+      (!directionsSelected.size || directionsSelected.has(fund.direction)));
     find("count").textContent = `${visible.length}개 · 정배열 ${visible.filter(f => f.status === "up").length} · 개선 ${visible.filter(f => f.direction === "improving").length}`;
     find("table").hidden = !visible.length;
     find("empty").hidden = Boolean(visible.length);
@@ -91,12 +98,13 @@
       symbol.append(button);
       if (fund.level !== "sector") symbol.append(node("div", fund.sector, "muted"));
       alignment.append(badge(statuses, fund.status, "자료 부족"));
-      if (fund.score != null) alignment.append(node("div", `${fund.score}/6쌍`, "muted"));
+      if (fund.age) alignment.append(node("div", ageLabel(fund.age), "muted"));
+      else if (fund.score != null) alignment.append(node("div", `${fund.score}/6쌍`, "muted"));
       trend.append(badge(directions, fund.direction, "–"));
       if (fund.direction) trend.append(node("div", fund.scoreChange
         ? `${signed(fund.scoreChange)}쌍` : `${signed(fund.gapChange, 2)}%p`, "muted"));
       row.append(symbol, alignment, trend);
-      row.addEventListener("click", () => showFund(fund, true));
+      row.addEventListener("click", () => showFund(fund));
       return row;
     }));
   }
@@ -112,23 +120,32 @@
   for (const select of [parent, status, direction]) {
     select.addEventListener("change", () => { if (snapshot) render(); });
   }
-  const script = node("script");
-  script.src = `data/us-weekly/snapshot.js?v=${version}`;
-  script.onerror = () => { find("date").textContent = "미국 업종 ETF 주봉 자료를 불러오지 못했습니다."; };
-  script.onload = () => {
-    snapshot = window.KD_US_WEEKLY;
-    if (!snapshot?.funds.length) return script.onerror();
-    const industryParents = new Set(snapshot.funds.filter(f => f.level === "industry").map(f => f.sector));
-    for (const fund of snapshot.funds) {
-      if (fund.level === "sector" && industryParents.has(fund.sector)) parent.add(new Option(fund.sector, fund.sector));
-    }
-    const waiting = snapshot.date !== snapshot.lastCompletedWeek
-      ? ` · ${snapshot.lastCompletedWeek} 주봉 수신 대기` : "";
-    const available = snapshot.funds.filter(f => f.status).length;
-    find("date").textContent = `${snapshot.date} 미국 주간 마감(ET) · ${available}/${snapshot.funds.length}개 배열 판정${waiting}`;
-    showFund(snapshot.funds.find(f => f.ticker === "SPY") || snapshot.funds[0]);
-    render();
-    find("screen").hidden = false;
-  };
-  document.head.append(script);
+  function loadSnapshot() {
+    const script = node("script");
+    script.src = `${dataPath}snapshot.js?v=${version}`;
+    script.onerror = () => {
+      if (dataPath !== publicData) {
+        dataPath = publicData;
+        loadSnapshot();
+      } else find("date").textContent = "미국 업종 ETF 주봉 자료를 불러오지 못했습니다.";
+    };
+    script.onload = () => {
+      snapshot = window.KD_US_WEEKLY;
+      if (!snapshot?.funds.length) return script.onerror();
+      const industryParents = new Set(snapshot.funds.filter(f => f.level === "industry").map(f => f.sector));
+      for (const fund of snapshot.funds) {
+        if (fund.level === "sector" && industryParents.has(fund.sector)) parent.add(new Option(fund.sector, fund.sector));
+      }
+      const waiting = snapshot.date !== snapshot.lastCompletedWeek
+        ? ` · ${snapshot.lastCompletedWeek} 주봉 수신 대기` : "";
+      const available = snapshot.funds.filter(f => f.status).length;
+      const history = snapshot.localHistory ? " · 로컬 장기 이력" : "";
+      find("date").textContent = `${snapshot.date} 미국 주간 마감(ET) · ${available}/${snapshot.funds.length}개 배열 판정${history}${waiting}`;
+      showFund(snapshot.funds.find(f => f.ticker === "SPY") || snapshot.funds[0]);
+      render();
+      find("screen").hidden = false;
+    };
+    document.head.append(script);
+  }
+  loadSnapshot();
 })();

@@ -97,7 +97,7 @@ def update_bars(session: requests.Session, ticker: str, path: Path, today: dt.da
         raise ValueError(f"과거 이력 부족 ({len(incoming)}거래일)")
     cached.update(incoming)
     # Keep raw bars in the local cache only. The public snapshot contains scores and chart images.
-    cutoff = (today - dt.timedelta(days=730)).isoformat()
+    cutoff = (today - dt.timedelta(weeks=320)).isoformat()
     cached = {day: bar for day, bar in sorted(cached.items()) if day >= cutoff}
     temp = path.with_suffix(".tmp")
     temp.write_text("\n".join(
