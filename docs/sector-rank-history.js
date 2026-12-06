@@ -300,7 +300,7 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, e
   const tableViewport = get("Viewport");
   const chartViewport = get("ChartViewport");
   const chartContent = get("ChartContent");
-  const rankWidth = () => get("Table").rows[0]?.cells[0].offsetWidth || 54;
+  const rankWidth = () => get("Table").rows[0]?.cells[0].offsetWidth || 42;
 
   function fitChart() {
     if (!columns.length || !tableViewport.clientWidth) return;
@@ -373,7 +373,7 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, e
     ).join("");
     const table = get("Table");
     const periodMode = Boolean(periods[get("Mode").value]);
-    table.style.width = (54 + columns.length * 88) + "px";
+    table.style.width = "calc(var(--rank-index-width) + " + columns.length + " * var(--rank-date-width))";
     table.innerHTML = '<colgroup><col class="rank-fixed-col">' + '<col>'.repeat(columns.length) +
       '</colgroup><thead><tr><th scope="col">순위</th>' +
       columns.map(column => '<th scope="col"><button type="button" data-rank-day="' + column.day +
