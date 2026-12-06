@@ -18,6 +18,7 @@ from us_mmt import (
     draw_chart, read_bars, update_bars,
 )
 from us_weekly_funds import ALTERNATIVES, COVERAGE_GAPS, THEMES
+from us_sector_rotation import publish_rotation
 from us_weekly_phase import daily_signals, phase_details
 
 OUT_DIR = MMT_DIR.with_name("us-weekly")
@@ -202,6 +203,7 @@ def build_weekly(existing=None, *, cache_only=False, now=None):
     sessions = [day for week, days in weeks.items() if week <= as_of for day in days]
     signals = daily_signals(daily, sessions)
     publish_snapshot(daily, weeks, as_of, OUT_DIR, sessions, signals)
+    publish_rotation(histories, WEEKLY_FUNDS, now, OUT_DIR)
     if not cache_only:
         from us_etf_holdings import update_holdings
 

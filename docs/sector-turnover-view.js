@@ -1,8 +1,7 @@
 "use strict";
 
-function createSectorTurnoverView({loadScript, fN, esc}) {
+function createSectorTurnoverView({loadScript, fN, esc, etf = false}) {
   const baselineSessions = 20;
-  const root = document.getElementById("sectorTurnover");
   const get = suffix => document.getElementById("sectorTurnover" + suffix);
   const table = get("Table"), viewport = get("Viewport"), meta = get("Meta");
   const levelControl = get("Level"), windowControl = get("Window");
@@ -13,6 +12,7 @@ function createSectorTurnoverView({loadScript, fN, esc}) {
 
   function money(value) {
     if (value == null) return "–";
+    if (etf) return value >= 1e6 ? "$" + fN(value / 1e6, 2) + "M" : "$" + fN(value / 1e3, 1) + "K";
     if (value >= 1e6) return fN(value / 1e6, 2) + "조";
     return fN(value / 100, 1) + "억";
   }
@@ -38,14 +38,15 @@ function createSectorTurnoverView({loadScript, fN, esc}) {
     const tone = ratio > 1 ? "up" : ratio < 1 ? "down" : "";
     const tint = Math.min(43, 8 + 44 * Math.abs(ratio - 1));
     const style = tone ? ' style="--turnover-color:var(--' + tone + ');--turnover-tint:' + tint + '%"' : "";
-    const title = day + " 거래대금 " + money(amount) + "원 · 직전 20거래일 평균 " + money(average) + "원";
+    const unit = etf ? "" : "원";
+    const title = day + " 거래대금 " + money(amount) + unit + " · 직전 20거래일 평균 " + money(average) + unit;
     return '<td class="turnover-ratio"' + style + ' title="' + esc(title) + '">' + esc(ratioLabel(ratio)) + '</td>';
   }
 
   function render() {
     const data = window.KD_SECTOR_TURNOVER?.days;
     const current = data?.[date];
-    viewport.hidden = !current || source !== "data/";
+    viewport.hidden = !current || (!etf && source !== "data/");
     if (viewport.hidden) {
       meta.textContent = date + " 기준 섹터 거래대금 자료가 없습니다.";
       return;
@@ -62,8 +63,8 @@ function createSectorTurnoverView({loadScript, fN, esc}) {
     const rows = Object.entries(current[index]).map(([name, [, count]]) => {
       const points = windows.map(({snapshot, prior}) => turnoverPoint(snapshot, prior, name, index));
       const latest = points.at(-1), previous = windows.at(-1).prior;
-      const share = latest.amount / current[0] * 100;
-      const pastShare = previous.length === baselineSessions ? mean(previous.map(day => {
+      const share = !etf ? latest.amount / current[0] * 100 : null;
+      const pastShare = !etf && previous.length === baselineSessions ? mean(previous.map(day => {
         const amount = day?.[index]?.[name]?.[0];
         return Number.isFinite(amount) && day[0] > 0 ? amount / day[0] * 100 : null;
       })) : null;
@@ -72,18 +73,18 @@ function createSectorTurnoverView({loadScript, fN, esc}) {
       b.latest.amount - a.latest.amount || a.name.localeCompare(b.name, "ko"));
     const above = rows.filter(row => row.latest.ratio > 1).length;
     const comparable = rows.filter(row => row.latest.ratio !== null).length;
-    meta.textContent = dates[0] + " ~ " + date + " · " + dates.length + "거래일 · 기준일 평균 초과 " +
+    meta.textContent = dates[0] + " ~ " + date + (etf ? " ET" : "") + " · " + dates.length + "거래일 · 기준일 평균 초과 " +
       above + "/" + comparable + "개 섹터 · 기준일 배율순";
-    table.innerHTML = '<thead><tr><th scope="col" class="l">섹터 · 종목 수</th>' +
+    table.innerHTML = '<thead><tr><th scope="col" class="l">' + (etf ? "섹터 · ETF" : "섹터 · 종목 수") + '</th>' +
       dates.map(day => '<th scope="col" title="' + day + '">' + dateLabel(day) + '</th>').join("") +
       '<th scope="col">기준일 대금</th><th scope="col">직전 20일 평균</th><th scope="col">기준일 배율</th>' +
-      '<th scope="col">시장 비중 <small>직전 20일 평균</small></th></tr></thead><tbody>' +
+      (etf ? "" : '<th scope="col">시장 비중 <small>직전 20일 평균</small></th>') + '</tr></thead><tbody>' +
       rows.map(({name, count, points, latest, share, pastShare}) =>
-        '<tr><th scope="row" class="l">' + esc(name) + ' <small>' + fN(count) + '</small></th>' +
+        '<tr><th scope="row" class="l">' + esc(name) + (etf ? "" : ' <small>' + fN(count) + '</small>') + '</th>' +
         points.map((point, i) => ratioCell(point, dates[i])).join("") +
         '<td>' + money(latest.amount) + '</td><td>' + money(latest.average) + '</td>' +
-        ratioCell(latest, date) + '<td>' + fN(share, 1) + '% <small>' +
-        (pastShare === null ? "–" : fN(pastShare, 1) + "%") + '</small></td></tr>'
+        ratioCell(latest, date) + (etf ? "" : '<td>' + fN(share, 1) + '% <small>' +
+        (pastShare === null ? "–" : fN(pastShare, 1) + "%") + '</small></td>') + '</tr>'
       ).join("") + '</tbody>';
     viewport.scrollLeft = Math.max(0, viewport.scrollWidth - viewport.clientWidth);
   }
@@ -103,9 +104,9 @@ function createSectorTurnoverView({loadScript, fN, esc}) {
   return (asOf, path) => {
     date = asOf;
     source = path;
-    if (source !== "data/" || window.KD_SECTOR_TURNOVER) return render();
+    if ((!etf && source !== "data/") || window.KD_SECTOR_TURNOVER) return render();
     meta.textContent = "섹터 거래대금을 불러오는 중입니다.";
-    if (!pending) pending = loadScript(source + "sector-turnover.js")
+    if (!pending) pending = loadScript(source + (etf ? "sector-turnover-series.js" : "sector-turnover.js"))
       .then(render).catch(() => { pending = null; render(); });
   };
 }

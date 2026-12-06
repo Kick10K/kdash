@@ -7,7 +7,12 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="market-nav.css?v=2">
-<link rel="stylesheet" href="us.css?v=13">
+<link rel="stylesheet" href="us.css?v=14">
+<link rel="stylesheet" href="sector-rank-view.css?v=1">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" defer></script>
+<script src="sector-rank-history.js?v=12" defer></script>
+<script src="sector-turnover-view.js?v=2" defer></script>
+<script src="us-sector-rotation.js?v=1" defer></script>
 <script src="us.js" defer></script>
 <script src="us-weekly-chart.js?v=7" defer></script>
 <script src="us-weekly.js?v=8" defer></script>
@@ -22,6 +27,104 @@
   </div>
 </header>
 <main class="wrap">
+  <nav class="us-section-links" aria-label="미국 섹터 화면 바로가기">
+    <a href="#sectorRanks">순위 변화</a><a href="#sectorTurnover">거래대금</a><a href="#weekly">주봉 배열</a><a href="#mmt">일봉 MMT</a>
+  </nav>
+  <section class="sec" id="sectorRanks" aria-labelledby="sectorRanksTitle">
+    <div class="sh"><div><h2 id="sectorRanksTitle">미국 섹터 순위 변화</h2><div class="sub" id="sectorRanksMeta" role="status">미국 섹터 순위를 불러오는 중입니다.</div></div>
+      <div class="rank-controls">
+        <div class="seg" id="sectorRanksLevel" role="group" aria-label="섹터 순위 분류">
+          <button type="button" data-level="major" aria-pressed="false">대분류</button>
+          <button type="button" data-level="middle" class="on" aria-pressed="true">중분류</button>
+        </div>
+        <select class="ib" id="sectorRanksInterval" aria-label="순위 표의 시간 간격">
+          <option value="week" selected>주간 · 최근 52주</option><option value="month">월간 · 3년</option><option value="day">일간 · 최근 25거래일</option>
+        </select>
+        <select class="ib" id="sectorRanksMode" aria-label="섹터 순위 기준">
+          <option value="6" selected>2개월 누적 수익률</option><option value="4">3개월 누적 수익률</option><option value="3">월간 수익률</option><option value="1">5거래일 초과수익</option><option value="2">20거래일 초과수익</option>
+        </select>
+        <label class="sub">조회일 <input class="ib" type="date" id="sectorRanksDate" aria-label="섹터 순위 조회일"></label>
+      </div>
+    </div>
+    <div class="panel" id="sectorRanksContent" hidden>
+      <p class="sub" id="sectorRanksComparison"></p>
+      <div class="rank-summary">
+        <section><h3 id="sectorRanksRiseTitle">상위권 진입</h3><ul id="sectorRanksRise"></ul></section>
+        <section><h3 id="sectorRanksTopTitle">주도 지속</h3><ul id="sectorRanksTop"></ul></section>
+        <section><h3 id="sectorRanksFallTitle">상위권 이탈</h3><ul id="sectorRanksFall"></ul></section>
+      </div>
+      <div class="rank-controls">
+        <select class="ib" id="sectorRanksAdd" aria-label="섹터 경로 추가"><option value="">섹터 경로 추가</option></select>
+        <div class="rank-selections" id="sectorRanksSelections" aria-label="선택한 섹터 경로"></div>
+      </div>
+      <div class="rank-chart-frame" id="sectorRanksChartFrame" hidden>
+        <div class="rank-chart-viewport" id="sectorRanksChartViewport">
+          <div class="rank-chart-content" id="sectorRanksChartContent">
+            <canvas id="sectorRanksChart" role="img" aria-label="선택 섹터의 시점별 순위 추이"></canvas>
+          </div>
+        </div>
+        <div id="sectorRanksChartAxis" class="rank-chart-axis" aria-hidden="true"></div>
+      </div>
+      <p class="rank-chart-sync sub"><span>표를 좌우로 스크롤하면 차트도 같은 날짜 구간으로 이동합니다.</span><span id="sectorRanksSyncDate"></span></p>
+      <div id="sectorRanksDetailRow" hidden>
+        <span id="sectorRanksDetail" role="status"></span>
+        <button type="button" class="ib" id="sectorRanksMembersOpen" aria-haspopup="dialog"
+          aria-controls="sectorRanksMembersDialog" hidden>구성 종목·비중</button>
+      </div>
+      <dialog class="panel sector-chart-dialog" id="sectorRanksMembersDialog" aria-labelledby="sectorRanksMembersTitle">
+        <div class="sh"><div><h3 id="sectorRanksMembersTitle"></h3>
+          <div id="sectorRanksMembersMeta" class="sub" role="status"></div></div>
+          <form method="dialog"><button class="ib" autofocus>닫기</button></form>
+        </div>
+        <p id="sectorRanksMembersNote" class="sub"></p>
+        <div class="tw">
+          <table id="sectorRanksMembersTable" data-fixed-order>
+            <thead><tr><th scope="col" class="c">순서</th><th scope="col" class="l">종목</th>
+              <th scope="col">비중</th></tr></thead>
+            <tbody id="sectorRanksMembersBody"></tbody>
+          </table>
+        </div>
+      </dialog>
+      <div class="tw" id="sectorRanksViewport" role="region" aria-label="시점별 섹터 순위표" tabindex="0">
+        <table id="sectorRanksTable" data-fixed-order aria-label="날짜별 전체 섹터 순위"></table>
+      </div>
+      <details class="crit">
+        <summary>순위 기준</summary>
+        <p>대분류는 미국 11개 대표 섹터 ETF, 중분류는 기존 ETF 목록의 세부 업종·테마별 대표 ETF입니다. 일부 ETF는 미국 외 종목도 보유합니다.</p>
+        <p>열은 해당 주·월의 마지막 저장 거래일(미국 동부시간)입니다. 월간·2개월·3개월 수익률은 각 기준일이 속한 달에서 1·2·3개월 전 월말 종가 대비입니다. 5·20거래일 초과수익은 같은 기간의 ETF 수익률에서 S&amp;P 500 ETF(SPY) 수익률을 뺀 값입니다. 주식분할은 조정하며 배당은 제외합니다.</p>
+        <p>현재 선정된 대표 ETF로 과거 순위를 계산합니다. 종가 이력이 부족한 ETF는 해당 시점 순위에서 빠집니다. 표에서 섹터를 누르면 최대 4개 경로를 비교할 수 있습니다. 구성 종목·비중은 개별 ETF의 최근 공개 자료를 표시합니다.</p>
+      </details>
+    </div>
+  </section>
+  <section class="sec" id="sectorTurnover" aria-labelledby="sectorTurnoverTitle">
+    <div class="sh">
+      <div><h2 id="sectorTurnoverTitle">대표 ETF 거래대금</h2>
+        <div class="sub" id="sectorTurnoverMeta" role="status">대표 ETF 거래대금을 불러오는 중입니다.</div></div>
+      <div class="rank-controls">
+        <div class="seg" id="sectorTurnoverLevel" role="group" aria-label="거래대금 섹터 분류">
+          <button type="button" data-level="major" aria-pressed="false">대분류</button>
+          <button type="button" class="on" data-level="middle" aria-pressed="true">중분류</button>
+        </div>
+        <select class="ib" id="sectorTurnoverWindow" aria-label="거래대금 표시 기간">
+          <option value="10">10거래일</option><option value="20" selected>20거래일</option><option value="60">60거래일</option>
+        </select>
+      </div>
+    </div>
+    <div class="panel">
+      <p class="sub turnover-legend">
+        <span><i class="turnover-up"></i>직전 20거래일 평균 초과</span>
+        <span><i class="turnover-down"></i>직전 20거래일 평균 미만</span>
+        <span>거래대금 배율 · 1.00 = 평균</span>
+      </p>
+      <div class="tw" id="sectorTurnoverViewport" role="region" aria-label="섹터 거래대금 배율표" tabindex="0" hidden>
+        <table id="sectorTurnoverTable" data-fixed-order></table>
+      </div>
+      <details class="crit">
+        <summary>거래대금 기준</summary>
+        <p>대표 ETF의 일간 거래량에 거래량 가중평균가(VWAP)를 곱한 달러 기준 거래대금입니다. 금액의 M은 백만 달러, K는 천 달러입니다. 각 날짜의 배율은 그날 거래대금을 직전 20거래일 평균으로 나눕니다. 당시 거래대금 또는 평균에 필요한 자료가 부족하면 배율을 비워 둡니다.</p>
+      </details>
+    </div>
+  </section>
   <section id="weekly" aria-labelledby="weekly-title">
     <div class="heading">
       <div>

@@ -1,6 +1,6 @@
 "use strict";
 
-function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink}) {
+function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, etfHoldings}) {
   const get = id => document.getElementById("sectorRanks" + id);
   const root = get("");
   const colors = ["#bf4665", "#198577", "#7660bb", "#b5691c"];
@@ -32,12 +32,12 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink}) 
 
   async function showMembers() {
     if (!memberSelection) return;
-    const {column, name, mode, group} = memberSelection;
+    const {column, name, mode, group, ticker} = memberSelection;
     const {base, day, revision} = column;
     const request = memberRequest = {};
     const meta = get("MembersMeta"), body = get("MembersBody");
     get("MembersTitle").textContent = name + " 구성 종목·비중";
-    get("MembersNote").textContent = mode === 0
+    get("MembersNote").textContent = etfHoldings ? "선택한 ETF의 최근 공개 비중입니다." : mode === 0
       ? "종합 순위에는 여러 기간이 반영됩니다. 아래 비중은 20거래일 수익률 기준입니다."
       : "기간 시작일의 시가총액을 비중으로 사용합니다.";
     meta.textContent = "구성 종목을 불러오는 중입니다.";
@@ -45,6 +45,19 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink}) 
     memberDialog.showModal();
 
     try {
+      if (etfHoldings) {
+        get("MembersTitle").textContent = name + " · " + ticker + " 구성 종목";
+        const fund = await etfHoldings(ticker);
+        if (memberRequest !== request || !memberDialog.open) return;
+        if (!fund?.positions?.length) throw new Error("Missing ETF holdings");
+        meta.textContent = [fund.date, fund.source, fund.positions.length + "개 공개 보유 항목"].filter(Boolean).join(" · ");
+        body.innerHTML = [...fund.positions].sort((a, b) => b[2] - a[2]).map(([label, code, weight], i) =>
+          '<tr><td class="c">' + (i + 1) + '</td><td class="l">' + esc(label) +
+          (code ? '<div class="code">' + esc(code) + '</div>' : '') +
+          '</td><td><strong>' + fP(weight, 2, false) + '</strong></td></tr>'
+        ).join("");
+        return;
+      }
       const startMonth = base.slice(0, 7), endMonth = day.slice(0, 7);
       await Promise.all([...new Set(["catalog-" + revision, startMonth, endMonth])].map(
         key => loadMemberFile(key + ".js")
@@ -69,7 +82,7 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink}) 
           '</strong></td></tr>';
       }).join("");
     } catch {
-      if (memberRequest === request && memberDialog.open) meta.textContent = "선택한 구간의 구성 종목 자료를 불러오지 못했습니다.";
+      if (memberRequest === request && memberDialog.open) meta.textContent = etfHoldings ? "이 ETF의 공개 구성 종목 자료가 없습니다." : "선택한 구간의 구성 종목 자료를 불러오지 못했습니다.";
     }
   }
 
@@ -88,7 +101,7 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink}) 
     const period = periods[mode];
     const values = levelRows(snapshot).map(row => {
       const [name, original, market, r5, ex5, r20, ex20] = row;
-      return {name, original, market, periodReturn: period && row[period.index],
+      return {name, original, market, ticker: row[11], periodReturn: period && row[period.index],
         absolute: mode === 1 ? r5 : r20, excess: mode === 1 ? ex5 : ex20};
     });
     const sortValue = period ? "periodReturn" : mode === 0 ? "original" : "excess";
@@ -209,8 +222,8 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink}) 
     const target = get("Detail");
     const detailRow = get("DetailRow"), membersOpen = get("MembersOpen");
     const mode = Number(get("Mode").value);
-    memberSelection = row && source === "data/" && column.base && /^[a-f0-9]{64}$/.test(column.revision)
-      ? {column, name: row.name, mode, group: level} : undefined;
+    memberSelection = row && (etfHoldings ? row.ticker : source === "data/" && column.base && /^[a-f0-9]{64}$/.test(column.revision))
+      ? {column, name: row.name, mode, group: level, ticker: row.ticker} : undefined;
     detailRow.hidden = !row;
     membersOpen.hidden = !memberSelection;
     if (!row) {
@@ -224,9 +237,9 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink}) 
       ? column.base + " → " + column.day + " · " + period.name + " " + fP(row.periodReturn)
       : (column.base ? column.base + " → " + column.day + " · " : "") +
         (mode === 1 ? "5" : "20") + "거래일 섹터 수익률 " + fP(row.absolute) +
-        " · " + (row.market === "KOSPI" ? "코스피" : "코스닥") + " 대비 " +
+        " · " + (row.market === "SPY" ? "SPY" : row.market === "KOSPI" ? "코스피" : "코스닥") + " 대비 " +
         (row.excess == null ? "–" : fP(row.excess).replace("%", "%p"));
-    target.textContent = column.day + " · " + row.name + " " + row.rank + "위 / " + column.ranked.length + "개" +
+    target.textContent = column.day + " · " + row.name + (row.ticker ? " · " + row.ticker : "") + " " + row.rank + "위 / " + column.ranked.length + "개" +
       delta + " · " + metric;
   }
 
@@ -371,12 +384,13 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink}) 
           const row = column.ranked[i];
           if (!row) return "<td>–</td>";
           const active = inspected?.day === column.day && inspected.name === row.name;
-          const rate = periodMode ? fP(row.periodReturn) : "";
+          const rate = periodMode ? fP(row.periodReturn) : etfHoldings ? fP(row.excess).replace("%", "%p") : "";
+          const ticker = row.ticker ? '<small class="rank-monthly-rate">' + esc(row.ticker) + '</small>' : "";
           const value = rate ? '<small class="rank-monthly-rate">' + esc(rate) + '</small>' : "";
           return '<td' + colorStyle(row.name) + '><button type="button" data-sector="' + esc(row.name) +
             '" data-day="' + column.day + '" aria-pressed="' + active + '" aria-label="' +
             esc(column.day + " " + row.rank + "위 " + row.name + (rate ? " " + rate : "")) + '">' +
-            esc(row.name) + value + '</button></td>';
+            esc(row.name) + ticker + value + '</button></td>';
         }).join("") + '</tr>'
       ).join("") + '</tbody>';
     get("ChartFrame").hidden = !window.Chart || !selected.size || columns.length < 2;
@@ -450,7 +464,7 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink}) 
     const mixed = new Set(included.map(([, snapshot]) => snapshot[1])).size > 1;
     get("Meta").textContent = latest
       ? first.day + " ~ " + latest.day + " · " + columns.length + "개 시점 · " + latest.ranked.length + "개 " + (level === "major" ? "대분류" : "중분류") + " · 기준일 " + cutoff +
-        (source === "sample/" ? " · 샘플" : " · 기초 시총 가중") + (mixed ? " · 표시 구간에 분류 변경 포함" : "")
+        (etfHoldings ? " ET · 대표 ETF 종가 기준" : source === "sample/" ? " · 샘플" : " · 기초 시총 가중") + (mixed ? " · 표시 구간에 분류 변경 포함" : "")
       : cutoff + "까지 순위 계산에 필요한 저장 거래일이 부족합니다.";
     if (!latest) return;
     const summary = moves();
@@ -543,7 +557,7 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink}) 
     const currentSource = source;
     get("Meta").textContent = "섹터 순위 이력을 불러오는 중…";
     downloaded = Promise.all([
-      loadScript(currentSource + "sector-ranks.js"),
+      loadScript(currentSource + (etfHoldings ? "sector-ranks-series.js" : "sector-ranks.js")),
       currentSource === "data/" ? loadScript(currentSource + "sector-ranks-archive.js").catch(() => {}) : undefined,
     ]);
     try {
@@ -561,7 +575,10 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink}) 
           [snapshot[2], snapshot[3]].some(rows => rows?.some(row => Number.isFinite(row[period.index]))));
       }
       const modeSelect = get("Mode");
-      if (modeSelect.selectedOptions[0].disabled) modeSelect.value = modeSelect.querySelector('[value="3"]').disabled ? "0" : "3";
+      if (modeSelect.selectedOptions[0].disabled) {
+        const fallback = Array.from(modeSelect.options).find(option => !option.disabled);
+        if (fallback) modeSelect.value = fallback.value;
+      }
       refreshChoices();
       render();
     } catch {

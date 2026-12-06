@@ -65,7 +65,14 @@ def read_bars(text: str, ticker: str) -> dict:
         opened, high, low, close = (float(obj[col]) for col in ("open", "high", "low", "close"))
         if not (0 < low <= min(opened, close) <= max(opened, close) <= high < math.inf):
             raise ValueError(f"{ticker} {day} 일봉 가격 오류")
-        bars[day] = (opened, high, low, close)
+        turnover = obj.get("turnover")
+        if turnover is None:
+            volume, vwap = obj.get("volume"), obj.get("vwap")
+            if volume and vwap:
+                turnover = float(volume) * float(vwap)
+        if turnover is not None and not 0 < turnover < math.inf:
+            turnover = None
+        bars[day] = (opened, high, low, close, turnover)
     return bars
 
 
@@ -105,7 +112,7 @@ def update_bars(session: requests.Session, ticker: str, path: Path, today: dt.da
     cached = {day: bar for day, bar in sorted(cached.items()) if day >= cutoff}
     temp = path.with_suffix(".tmp")
     temp.write_text("\n".join(
-        json.dumps(dict(symbol=ticker, timestamp=day, **dict(zip(("open", "high", "low", "close"), row))))
+        json.dumps(dict(symbol=ticker, timestamp=day, **dict(zip(("open", "high", "low", "close", "turnover"), row))))
         for day, row in cached.items()
     ), encoding="utf-8")
     temp.replace(path)
@@ -120,7 +127,7 @@ def adjusted_bars(ticker: str, bars: dict, date: str) -> dict:
         if day > date:
             break
         divisor = math.prod(ratio for effective, ratio in SPLITS.get(ticker, ()) if day < effective <= date)
-        result[day] = tuple(value / divisor for value in bar)
+        result[day] = tuple(value / divisor for value in bar[:4])
     return result
 
 
