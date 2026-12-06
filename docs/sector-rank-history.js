@@ -7,8 +7,11 @@ function createSectorRankHistory({loadScript, mk, css, fP, esc}) {
   const dateLabel = day => day.slice(2).replaceAll("-", ".");
   const sizeLimit = {month: 37, week: 26, day: 25};
   const minSessions = [20, 5, 20];
-  const selected = new Map();
-  let history, downloaded, source, asOf, initialSelection, inspected, columns = [], displayed = false;
+  const selections = {middle: new Map(), major: new Map()};
+  let level = "middle", selected = selections.middle;
+  let history, downloaded, source, asOf, inspected, columns = [], displayed = false;
+  const initializedLevels = new Set();
+  const levelRows = snapshot => (level === "major" ? snapshot[3] : snapshot[2]) || [];
 
   function periodKey(day, interval) {
     if (interval === "day") return day;
@@ -19,7 +22,7 @@ function createSectorRankHistory({loadScript, mk, css, fP, esc}) {
   }
 
   function rankColumn(day, snapshot, mode) {
-    const values = snapshot[2].map(([name, original, market, r5, ex5, r20, ex20]) => ({
+    const values = levelRows(snapshot).map(([name, original, market, r5, ex5, r20, ex20]) => ({
       name, original, market, absolute: mode === 1 ? r5 : r20, excess: mode === 1 ? ex5 : ex20,
     }));
     const ranked = mode === 0 ? values.sort((a, b) => a.original - b.original) :
@@ -146,12 +149,14 @@ function createSectorRankHistory({loadScript, mk, css, fP, esc}) {
     if (!history || !asOf) return;
     const interval = get("Interval").value, mode = Number(get("Mode").value);
     const dateInput = get("Date");
-    dateInput.min = Object.keys(history).find(day => history[day][0] >= minSessions[mode]) || "";
+    const series = Object.entries(history).filter(([, snapshot]) =>
+      snapshot[0] >= minSessions[mode] && levelRows(snapshot).length);
+    dateInput.min = series[0]?.[0] || "";
     dateInput.max = asOf;
     if (dateInput.value > asOf || dateInput.value < dateInput.min) dateInput.value = "";
     const cutoff = dateInput.value || asOf;
     const byPeriod = new Map();
-    const available = Object.entries(history).filter(([day, snapshot]) => day <= cutoff && snapshot[0] >= minSessions[mode]);
+    const available = series.filter(([day]) => day <= cutoff);
     for (const [day, snapshot] of available) byPeriod.set(periodKey(day, interval), [day, snapshot]);
     const included = [...byPeriod.values()].slice(-sizeLimit[interval]);
     columns = included.map(([day, snapshot]) => rankColumn(day, snapshot, mode));
@@ -159,16 +164,16 @@ function createSectorRankHistory({loadScript, mk, css, fP, esc}) {
     get("Content").hidden = !latest;
     const mixed = new Set(included.map(([, snapshot]) => snapshot[1])).size > 1;
     get("Meta").textContent = latest
-      ? first.day + " ~ " + latest.day + " · " + columns.length + "개 시점 · 기준일 " + cutoff +
+      ? first.day + " ~ " + latest.day + " · " + columns.length + "개 시점 · " + latest.ranked.length + "개 " + (level === "major" ? "대분류" : "중분류") + " · 기준일 " + cutoff +
         (source === "sample/" ? " · 샘플" : "") + (mixed ? " · 표시 구간에 분류 변경 포함" : "")
       : cutoff + "까지 순위 계산에 필요한 저장 거래일이 부족합니다.";
     if (!latest) return;
     const summary = moves();
-    if (!initialSelection) {
+    if (!initializedLevels.has(level)) {
       const defaults = [summary.rose[0], latest.ranked[0], summary.fell[0]].filter(Boolean);
       if (defaults.length < 2 && latest.ranked[1]) defaults.push(latest.ranked[1]);
       defaults.forEach(row => select(row.name));
-      initialSelection = true;
+      initializedLevels.add(level);
     }
     renderSelection(summary);
     get("Viewport").scrollLeft = get("Viewport").scrollWidth;
@@ -193,6 +198,26 @@ function createSectorRankHistory({loadScript, mk, css, fP, esc}) {
     const exact = [...root.querySelectorAll("button[data-sector]")].find(item =>
       item.dataset.sector === name && item.dataset.day === button.dataset.day);
     (exact || get("Add")).focus({preventScroll: true});
+  });
+  function refreshChoices() {
+    const names = [...new Set(Object.values(history).flatMap(snapshot => levelRows(snapshot).map(row => row[0])))];
+    get("Add").innerHTML = '<option value="">섹터 경로 추가</option>' +
+      names.sort((a, b) => a.localeCompare(b, "ko")).map(name =>
+        '<option value="' + esc(name) + '">' + esc(name) + '</option>').join("");
+  }
+
+  get("Level").addEventListener("click", event => {
+    const button = event.target.closest("button[data-level]");
+    if (!button || level === button.dataset.level) return;
+    level = button.dataset.level;
+    selected = selections[level];
+    inspected = undefined;
+    for (const item of get("Level").children) {
+      item.classList.toggle("on", item === button);
+      item.setAttribute("aria-pressed", String(item === button));
+    }
+    if (history) refreshChoices();
+    render();
   });
   for (const id of ["Interval", "Mode", "Date"]) get(id).addEventListener("change", render);
   get("Add").addEventListener("change", event => {
@@ -221,10 +246,9 @@ function createSectorRankHistory({loadScript, mk, css, fP, esc}) {
       const complete = live.filter(([, snapshot]) => snapshot[0] >= 20);
       history = Object.fromEntries(Object.entries({...Object.fromEntries(live), ...archive, ...Object.fromEntries(complete)})
         .sort(([a], [b]) => a.localeCompare(b)));
-      const names = [...new Set(Object.values(history).flatMap(snapshot => snapshot[2].map(row => row[0])))];
-      get("Add").innerHTML = '<option value="">섹터 경로 추가</option>' +
-        names.sort((a, b) => a.localeCompare(b, "ko")).map(name =>
-          '<option value="' + esc(name) + '">' + esc(name) + '</option>').join("");
+      get("Level").querySelector('[data-level="major"]').disabled =
+        !Object.values(history).some(snapshot => snapshot[3]?.length);
+      refreshChoices();
       render();
     } catch {
       downloaded = null;

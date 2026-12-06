@@ -142,7 +142,7 @@ def read_json(path):
 
 def publish(start, end, members, cache):
     from analyze import Panel, sector_rank_rows, sector_revision
-    from sector_rank_history import rank_snapshot, PREFIX
+    from sector_rank_history import PREFIX, compact_ranks, major_sector_members, rank_snapshot, write_history_file
 
     indices = read_json(cache / "indices.json.gz")
     tickers = set().union(*members.values())
@@ -163,26 +163,41 @@ def publish(start, end, members, cache):
                      "index": {name: {"c": series[day]} for name, series in indices.items()}})
     panel = Panel(days)
     revision = sector_revision()
-    current = json.loads((C.OUT_DIR / "sector-ranks.js").read_text().removeprefix(PREFIX).removesuffix(";"))
+    major_members = major_sector_members(members, C.ROOT / "docs" / "sector-groups.js")
+    live_file = C.OUT_DIR / "sector-ranks.js"
+    archive_file = C.OUT_DIR / "sector-ranks-archive.js"
+    archive_prefix = "window.KD_SECTOR_RANK_ARCHIVE="
+    current = json.loads(live_file.read_text().removeprefix(PREFIX).removesuffix(";"))
+    saved = (json.loads(archive_file.read_text().removeprefix(archive_prefix).removesuffix(";"))
+             if archive_file.exists() else {})
     history = {}
     for i, data in enumerate(days):
         day = data["date"]
-        if day < start.isoformat() or current.get(day, [0])[0] >= 20:
+        if day < start.isoformat():
             continue
         if i < 20:
             raise ValueError(f"{day} 이전 KRX 가격 이력 부족")
         panel.cap_last = panel.cap.loc[day].dropna()
         panel.market = {ticker: row["m"] for ticker, row in data["stocks"].items()}
-        sectors, _ = sector_rank_rows(panel, day, members, lookback=40)
-        history[day] = rank_snapshot({"sectors": sectors, "sector_classification_revision": revision}, 20)
+        major, _ = sector_rank_rows(panel, day, major_members, lookback=40)
+        packed_major = compact_ranks(major)
+        if day in current:
+            current[day] = [*current[day][:3], packed_major]
+            if current[day][0] >= 20:
+                continue
+        old = saved.get(day)
+        if old and old[1] == revision:
+            history[day] = [*old[:3], packed_major]
+        else:
+            sectors, _ = sector_rank_rows(panel, day, members, lookback=40)
+            history[day] = rank_snapshot({"sectors": sectors, "sectors_major": major,
+                                          "sector_classification_revision": revision}, 20)
         if (i + 1) % 50 == 0:
             print(f"[과거 섹터 순위] {i+1}/{len(days)}거래일 · {day}", flush=True)
-    target = C.OUT_DIR / "sector-ranks-archive.js"
-    payload = json.dumps(history, ensure_ascii=False, separators=(",", ":"))
-    temporary = target.with_suffix(".tmp")
-    temporary.write_text(f"window.KD_SECTOR_RANK_ARCHIVE={payload};", encoding="utf-8")
-    temporary.replace(target)
-    print(f"[과거 섹터 순위] {min(history)}~{max(history)} · {len(history)}거래일", flush=True)
+    write_history_file(archive_file, archive_prefix, history)
+    write_history_file(live_file, PREFIX, current)
+    if history:
+        print(f"[과거 섹터 순위] {min(history)}~{max(history)} · {len(history)}거래일", flush=True)
 
 
 def main():

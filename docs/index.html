@@ -575,6 +575,10 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
   <section class="sec" id="sectorRanks" aria-labelledby="sectorRanksTitle">
     <div class="sh"><div><h2 id="sectorRanksTitle">섹터 순위 변화</h2><div class="sub" id="sectorRanksMeta" role="status"></div></div>
       <div class="rank-controls">
+        <div class="seg" id="sectorRanksLevel" role="group" aria-label="섹터 순위 분류">
+          <button type="button" data-level="major" aria-pressed="false">대분류</button>
+          <button type="button" data-level="middle" class="on" aria-pressed="true">중분류</button>
+        </div>
         <select class="ib" id="sectorRanksInterval" aria-label="순위 표의 시간 간격">
           <option value="month">월간 · 3년</option><option value="week">주간 · 최근 26주</option><option value="day">일간 · 최근 25거래일</option>
         </select>
@@ -605,7 +609,7 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
       <details class="crit">
         <summary>순위와 색상 기준</summary>
         <p>열은 해당 주·월의 마지막 저장 거래일입니다. 조회일을 고르면 해당 날짜까지의 순위만 표시합니다. 날짜를 비우면 대시보드 기준일을 사용합니다. 순위표에서 섹터를 누르면 같은 섹터의 경로가 차트와 표에 같은 색으로 표시됩니다. 최대 4개까지 비교할 수 있습니다.</p>
-        <p>종합 순위는 기존 섹터 순위·패턴과 같습니다. 20·5·3거래일 시장 대비 초과수익의 섹터 내 백분위에 각각 35%·30%·15%, 상승확산 백분위에 20%를 반영합니다. 초과수익 순위는 대표주 동일가중 수익률에서 해당 비교지수의 같은 기간 수익률을 뺀 값으로 정렬합니다.</p>
+        <p>중분류 종합 순위는 기존 섹터 순위·패턴과 같습니다. 대분류는 중분류 구성종목을 합쳐 중복 종목을 제거한 뒤, 시가총액 상위 최대 12종목의 동일가중 수익률과 상승확산으로 순위를 다시 계산합니다. 20·5·3거래일 시장 대비 초과수익의 섹터 내 백분위에 각각 35%·30%·15%, 상승확산 백분위에 20%를 반영합니다. 초과수익 순위는 대표주 동일가중 수익률에서 해당 비교지수의 같은 기간 수익률을 뺀 값으로 정렬합니다.</p>
         <p>하위권 반등은 두 시점 전 하위 25%에서 현재까지 5계단 이상 오른 경우입니다. 상위권 이탈은 두 시점 전 5위 안에 있다가 현재 5위 밖으로 내려간 경우입니다. 상위 5위 점유에는 현재 상위 5개 섹터가 최근 최대 5개 시점의 상위 5위에 들어간 횟수를 표시합니다.</p>
         <p>과거 복원분은 2026년 12월 작업 당시 kdash의 섹터 분류표를 KRX 과거 시세에 적용하고, 각 거래일 시가총액 상위 최대 12종목을 뽑아 계산합니다. 과거에만 상장됐거나 지금 분류표에 없는 종목은 반영되지 않을 수 있습니다. 순위는 가격 기준 상대강도를 보여줍니다. <a href="https://github.com/FinanceData/marcap" target="_blank" rel="noopener noreferrer">KRX 과거 시세 보관 자료</a></p>
       </details>
@@ -766,7 +770,8 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
 <script src="stock-link.js?v=2"></script>
 <script src="active-etf-view.js?v=3"></script>
 <script src="market-size-view.js?v=2"></script>
-<script src="sector-rank-history.js?v=1"></script>
+<script src="sector-groups.js?v=1"></script>
+<script src="sector-rank-history.js?v=2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script>
 (function(){
@@ -1219,20 +1224,7 @@ $("#fundRange").onclick=e=>{const b=e.target.closest("button");if(!b)return;st.f
 const patCls=p=>/강한지속/.test(p)?"c-up":/완전악화|하락전환/.test(p)?"c-risk":/약세/.test(p)?"c-warn":/개선/.test(p)?"c-ok":"";
 const badgeCls=b=>({"상승지속":"c-ok","상승피로":"c-warn","건강한 눌림":"c-acc","하락전환 위험":"c-risk","하락지속":"c-risk","반등시도":"c-vio"}[b]||"");
 const rotationInvestors={foreign:"외국인",institution:"기관 전체",retail:"개인",three:"사모·연기금·투신 합산"};
-const rotationGroups={
-  "반도체·전자부품":["메모리반도체","반도체전공정","반도체후공정","시스템반도체","기판","유리기판","MLCC"],
-  "IT·통신":["광통신 부품·장비","통신장비/5G","통신서비스","IT서비스·플랫폼","보안","양자컴퓨팅"],
-  "자동차·배터리":["완성차","자동차부품","2차전지"],
-  "산업재·운송":["로봇","건설","조선","조선기자재","운송"],
-  "방산·항공우주":["방산","우주항공","UAM/드론"],
-  "에너지·전력":["원전","전력기기","전선","태양광/ESS","풍력","수소"],
-  "소재·화학":["에너지화학","철강","비철·희토류","제지·펄프"],
-  "헬스케어":["바이오","의료AI","탈모","피부미용"],
-  "소비재·서비스":["화장품","음식료","여행레저","교육"],
-  "콘텐츠·게임":["게임","미디어/콘텐츠","엔터"],
-  "금융":["은행","보험","증권","스테이블코인"],
-  "지주회사":["지주회사"],
-};
+const rotationGroups=window.KD_SECTOR_GROUPS;
 const rotationParents=new Map(Object.entries(rotationGroups).flatMap(([parent,children])=>children.map(child=>[child,parent])));
 function rotationParent(sector){return sector==="미분류 종목"?sector:rotationParents.get(sector)||"기타 업종"}
 $("#rotationGroups").innerHTML=Object.entries(rotationGroups).map(([name,children])=>

@@ -19,6 +19,7 @@ import pandas as pd
 import config as C
 from sector_rotation import WINDOWS, rotation_stock_snapshot, rotation_windows, sector_rotation
 from sector_audit import summarize_raw_day, check_sector_flows
+from sector_rank_history import major_sector_members
 
 INV = C.INVESTORS
 INV_KEYS = INV + ["기관"]
@@ -630,6 +631,7 @@ def build_many(targets, *, audit=True):
         close = pd.concat([pd.DataFrame(prior).T, close])
     targets = [t for t in targets if t in P.dates]
     primary, members_all, tag = load_sector_map(P.name)
+    major_members = major_sector_members(members_all, C.ROOT / "docs" / "sector-groups.js")
     daily_rotation = {d["date"]: sector_rotation(d, primary) for d in days}
     audit_days, audit_stocks = {}, {}
     if audit:
@@ -645,6 +647,7 @@ def build_many(targets, *, audit=True):
         data = _build_one(P, t, primary, members_all, tag, top_cache, snaps[t],
                           rotation_windows(period, daily_rotation), close)
         day = days[upto - 1]
+        data["sectors_major"], _ = sector_rank_rows(P, t, major_members, lookback=40)
         data["rotation_stocks"] = rotation_stock_snapshot(day, primary)
         data["sector_classification_revision"] = revision
         if day.get("provisional"):
@@ -747,7 +750,7 @@ def write_output(t: str, data: dict):
     if "sector_chart_members" in data:
         write_sector_chart_members(t, data["sector_chart_members"])
     js = json.dumps({key: value for key, value in data.items()
-                     if key not in ("rotation_stocks", "sector_chart_members")},
+                     if key not in ("rotation_stocks", "sector_chart_members", "sectors_major")},
                     ensure_ascii=False, separators=(",", ":"))
     # file:// 로 열어도 동작하도록 JS 로 감싼 형태로 저장
     (C.OUT_DIR / f"{t}.js").write_text(f"window.KD=window.KD||{{}};window.KD['{t}']={js};", encoding="utf-8")

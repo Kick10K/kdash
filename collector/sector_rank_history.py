@@ -7,13 +7,34 @@ from pathlib import Path
 PREFIX = "window.KD_SECTOR_RANKS="
 
 
-def rank_snapshot(data, prior_sessions):
-    values = [
+def major_sector_members(members, groups_file):
+    source = groups_file.read_text(encoding="utf-8")
+    groups = json.loads(source.split("=", 1)[1].strip().removesuffix(";"))
+    parents = {child: parent for parent, children in groups.items() for child in children}
+    major = {parent: set() for parent in groups}
+    for sector, tickers in members.items():
+        major.setdefault(parents.get(sector, "기타 업종"), set()).update(tickers)
+    return {parent: sorted(tickers) for parent, tickers in major.items()}
+
+
+def compact_ranks(rows):
+    return [
         [row["sector"], row["rank"], row["mk"], row["r"]["5"], row["ex"]["5"],
          row["r"]["20"], row["ex"]["20"]]
-        for row in data["sectors"]
+        for row in rows
     ]
-    return [prior_sessions, data.get("sector_classification_revision"), values]
+
+
+def rank_snapshot(data, prior_sessions):
+    return [prior_sessions, data.get("sector_classification_revision"), compact_ranks(data["sectors"]),
+            compact_ranks(data.get("sectors_major", []))]
+
+
+def write_history_file(target, prefix, history):
+    encoded = json.dumps(history, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    temporary = target.with_suffix(".tmp")
+    temporary.write_text(f"{prefix}{encoded};", encoding="utf-8")
+    temporary.replace(target)
 
 
 def write_rank_history(folder, changed=None):
@@ -31,10 +52,7 @@ def write_rank_history(folder, changed=None):
             raw = path.read_text(encoding="utf-8").split("']=", 1)[1].removesuffix(";")
             data = json.loads(raw)
             history[path.stem] = rank_snapshot(data, min(i, 20))
-    encoded = json.dumps(history, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
-    temporary = target.with_suffix(".tmp")
-    temporary.write_text(f"{PREFIX}{encoded};", encoding="utf-8")
-    temporary.replace(target)
+    write_history_file(target, PREFIX, history)
 
 
 if __name__ == "__main__":
