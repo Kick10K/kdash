@@ -7,9 +7,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="market-nav.css">
-<link rel="stylesheet" href="us.css?v=3">
+<link rel="stylesheet" href="us.css?v=4">
 <script src="us.js" defer></script>
-<script src="us-weekly.js?v=2" defer></script>
+<script src="us-weekly-chart.js?v=1" defer></script>
+<script src="us-weekly.js?v=3" defer></script>
 </head>
 <body>
 <header class="market-header">
@@ -43,7 +44,19 @@
             <span><i class="ma4w"></i>4주선</span><span><i class="ma13w"></i>13주선</span>
             <span><i class="ma26w"></i>26주선</span><span><i class="ma52w"></i>52주선</span>
           </div>
-          <picture>
+          <div id="weekly-chart-home">
+            <div id="weekly-interactive" hidden>
+              <div class="weekly-interactive-toolbar" role="group" aria-label="주봉 확대·축소">
+                <button class="close" id="weekly-zoom-out" type="button" aria-label="차트 축소">−</button>
+                <button class="close" id="weekly-zoom-in" type="button" aria-label="차트 확대">+</button>
+                <button class="close" id="weekly-fit" type="button">전체 기간</button>
+              </div>
+              <div id="weekly-price-readout" class="muted"></div>
+              <div id="weekly-chart-canvas" aria-label="인터랙티브 ETF 주봉 차트"></div>
+              <p class="weekly-chart-credit muted">TradingView Lightweight Charts™ · © 2025 <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView, Inc.</a></p>
+            </div>
+          </div>
+          <picture id="weekly-static">
             <source id="weekly-mobile-chart" media="(max-width:550px)" width="638" height="456">
             <img id="weekly-chart" width="1305" height="543" alt="">
           </picture>
@@ -86,6 +99,13 @@
         <p id="weekly-empty" class="muted" hidden>선택한 조건의 ETF가 없습니다.</p>
       </section>
     </div>
+    <dialog id="weekly-chart-dialog" aria-labelledby="weekly-chart-dialog-title">
+      <div class="section-heading">
+        <h2 id="weekly-chart-dialog-title"></h2>
+        <form method="dialog"><button class="close" aria-label="확대 차트 닫기" autofocus>닫기</button></form>
+      </div>
+      <div id="weekly-chart-dialog-body"></div>
+    </dialog>
     <details class="panel methodology">
       <summary>ETF 선정과 주봉 판정 기준</summary>
       <p>SPY를 시장 기준으로 함께 봅니다. 대분류는 미국 S&amp;P 500의 11개 GICS 섹터 ETF이고, 중분류는 해당 업종의 미국 주식에 노출되는 대표 ETF입니다. 유틸리티는 대분류로 표시합니다.</p>

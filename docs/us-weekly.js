@@ -9,6 +9,7 @@
   const statuses = {up: ["정배열", "good"], mixed: ["혼조", ""], down: ["역배열", "bad"]};
   const directions = {improving: ["개선", "good"], steady: ["유지", ""], weakening: ["악화", "bad"]};
   const usd = new Intl.NumberFormat("en-US", {style: "currency", currency: "USD"});
+  const showInteractive = createWeeklyChart(find, value => usd.format(value));
   const version = Date.now();
   let snapshot, selected, level = "sector";
   const publicData = "data/us-weekly/";
@@ -42,6 +43,7 @@
     find("unavailable").hidden = available;
     find("expand").hidden = !available;
     find("age").hidden = !fund.age;
+    showInteractive(dataPath, fund, snapshot.date, version);
     if (fund.age) {
       const start = fund.age.lowerBound ? "확인 가능한 정배열 시작" : "정배열 시작";
       find("age").textContent = `${start} ${fund.age.start} ET · ${ageLabel(fund.age)}`;

@@ -130,6 +130,20 @@ def metrics(rows, dates):
             "status": status, "score": score, **trend}
 
 
+def chart_points(rows, dates, count):
+    points = []
+    for i in range(len(dates) - count, len(dates)):
+        day = dates[i]
+        means = []
+        for period in PERIODS:
+            window = dates[max(0, i + 1 - period):i + 1]
+            mean = sum(rows[d][3] for d in window) / period if (
+                len(window) == period and all(d in rows for d in window)) else None
+            means.append(round(mean, 4) if mean is not None else None)
+        points.append([day, *rows.get(day, (None,) * 4), *means])
+    return points
+
+
 def read_history(ticker, session, today, cache_only):
     path = CACHE_DIR / f"{ticker}.ndjson"
     if not cache_only:
@@ -191,6 +205,15 @@ def publish_snapshot(histories, weeks, as_of, output, *, local=False):
                 fund["mobileChart"] = f"{ticker}-mobile.png"
                 draw_chart(stage / fund["mobileChart"], rows, chart_dates, compact=True,
                            sessions=fund["chartWeeks"], lines=LINES)
+                if local:
+                    fund["series"] = f"{ticker}-series.js"
+                    payload = {"ticker": ticker, "date": as_of,
+                               "points": chart_points(rows, chart_dates, fund["chartWeeks"])}
+                    (stage / fund["series"]).write_text(
+                        "window.KD_WEEKLY_SERIES=window.KD_WEEKLY_SERIES||{};"
+                        f"window.KD_WEEKLY_SERIES[{json.dumps(ticker)}]="
+                        + json.dumps(payload, separators=(",", ":")) + ";\n",
+                        encoding="utf-8")
             funds.append(fund)
         available = sum("status" in row for row in funds)
         if not available:
@@ -202,6 +225,8 @@ def publish_snapshot(histories, weeks, as_of, output, *, local=False):
                             ";\n", encoding="utf-8")
         for image in stage.glob("*.png"):
             image.replace(output / image.name)
+        for series in stage.glob("*-series.js"):
+            series.replace(output / series.name)
         snapshot.replace(output / snapshot.name)
     print(f"[미국 주봉{' 로컬' if local else ''}] {as_of} ET · {available}/{len(funds)}개 판정")
 
