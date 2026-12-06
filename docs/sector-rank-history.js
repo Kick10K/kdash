@@ -6,11 +6,12 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink}) 
   const colors = ["#bf4665", "#198577", "#7660bb", "#b5691c"];
   const dateLabel = day => day.slice(2).replaceAll("-", ".");
   const sizeLimit = {month: 37, week: 26, day: 25};
-  const minSessions = [20, 5, 20, 0, 0, 0];
+  const minSessions = [20, 5, 20, 0, 0, 0, 0];
   const periods = {
     3: {index: 7, base: "m1", name: "월간 수익률"},
     4: {index: 8, base: "m3", name: "3개월 누적 수익률"},
     5: {index: 9, base: "m6", name: "6개월 누적 수익률"},
+    6: {index: 10, base: "m2", name: "2개월 누적 수익률"},
   };
   const selections = {middle: new Map(), major: new Map()};
   let level = "middle", selected = selections.middle;
@@ -360,7 +361,7 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink}) 
     ).join("");
     const table = get("Table");
     const periodMode = Boolean(periods[get("Mode").value]);
-    table.style.width = (54 + columns.length * 128) + "px";
+    table.style.width = (54 + columns.length * 88) + "px";
     table.innerHTML = '<colgroup><col class="rank-fixed-col">' + '<col>'.repeat(columns.length) +
       '</colgroup><thead><tr><th scope="col">순위</th>' +
       columns.map(column => '<th scope="col"><button type="button" data-rank-day="' + column.day +

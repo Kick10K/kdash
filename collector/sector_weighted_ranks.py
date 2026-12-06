@@ -44,6 +44,7 @@ class WeightedSectorRanks:
             "m1": self.month_ends.get(month - 1),
             "m3": self.month_ends.get(month - 3),
             "m6": self.month_ends.get(month - 6),
+            "m2": self.month_ends.get(month - 2),
         }
         start_positions = [end - 3 if end >= 3 else None, *bases.values()]
         components = [self.components(end, start) for start in start_positions]
