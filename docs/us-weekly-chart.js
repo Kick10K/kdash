@@ -1,7 +1,8 @@
 "use strict";
 
 function createWeeklyChart(find, formatPrice) {
-  const interactive = find("interactive"), fallback = find("static");
+  const interactive = find("interactive"), fallback = find("static-area");
+  const plot = find("chart-canvas");
   const readout = find("price-readout"), dialog = find("chart-dialog");
   const expand = find("expand");
   const colors = ["#2181cc", "#159477", "#b47518", "#9262b3"];
@@ -12,6 +13,68 @@ function createWeeklyChart(find, formatPrice) {
   const requests = new Map();
   let chart, candle, averages, byDate, latest, inspected, count, request = 0;
   let alignmentBands = [];
+  const tooltip = document.createElement("div");
+  tooltip.className = "weekly-phase-tooltip";
+  tooltip.setAttribute("role", "tooltip");
+  tooltip.id = "weekly-phase-tooltip";
+  tooltip.hidden = true;
+  let shownPhase;
+
+  function hidePhase() {
+    shownPhase = undefined;
+    tooltip.hidden = true;
+  }
+
+  function showPhase(phase, host, x, y) {
+    if (!phase) return hidePhase();
+    if (tooltip.parentNode !== host) host.append(tooltip);
+    if (shownPhase !== phase) {
+      shownPhase = phase;
+      const pct = value => formatChange.format(value / 100);
+      const title = document.createElement("strong");
+      title.textContent = `정배열 ${alignmentLabel(phase.months, phase.return)}`;
+      const dates = document.createElement("div");
+      dates.className = "muted";
+      dates.textContent = `${phase.start} ~ ${phase.end} ET`;
+      const rows = document.createElement("dl");
+      const add = (label, value) => {
+        const row = document.createElement("div");
+        const key = document.createElement("dt"), detail = document.createElement("dd");
+        key.textContent = label;
+        detail.textContent = value;
+        row.append(key, detail);
+        rows.append(row);
+      };
+      const basis = phase.priceBasis === "daily" ? "일봉" : "주봉";
+      add(`시작 종가 → 최고가 · ${basis}`,
+        `${pct(phase.peak.return)} · ${formatPrice(phase.peak.price)} (${phase.peak.date})`);
+      add(`최대낙폭 · ${basis} 종가`, `${pct(phase.mdd.return)}${phase.mdd.return < 0
+        ? ` (${phase.mdd.from} → ${phase.mdd.to})` : ""}`);
+      if (phase.weeklyExit) add("주봉 정배열 이탈일 청산",
+        `${phase.weeklyExit.date} · ${pct(phase.weeklyExit.return)}`);
+      const mmt = phase.mmt;
+      if (mmt.state === "missing") {
+        add("일봉 MMT", "판정에 필요한 일봉 이력 부족");
+      } else {
+        const entryLabels = {entry: "일봉 MMT 달성", already: "일봉 MMT 시작일 충족", observed: "일봉 MMT 최초 확인"};
+        if (mmt.entry) add(entryLabels[mmt.entryKind], `${mmt.entry} · ${formatPrice(mmt.entryClose)}`);
+        else add("일봉 MMT 달성", mmt.complete ? "구간 내 미충족" : "확인 가능 기간에 미충족");
+        if (mmt.exit) {
+          add("일봉 MMT 탈락", `${mmt.exit} · ${formatPrice(mmt.exitClose)}`);
+          add(mmt.entryKind === "entry" ? "탈락일 청산 · 달성일 대비" : "탈락일 청산 · 확인일 대비",
+            pct(mmt.exitReturn));
+        } else if (mmt.entry) add("일봉 MMT 탈락", mmt.exitUnknown ? "이력 공백으로 확인 불가" : "구간 내 미탈락");
+        if (!mmt.complete) add("일봉 MMT 확인 범위", `${mmt.from} ~ ${mmt.through}`);
+      }
+      tooltip.replaceChildren(title, dates, rows);
+    }
+    tooltip.hidden = false;
+    const width = tooltip.offsetWidth, height = tooltip.offsetHeight;
+    const left = Math.max(4, Math.min(x + 12, host.clientWidth - width - 4));
+    const top = y + height + 12 <= host.clientHeight ? y + 12 : Math.max(4, y - height - 10);
+    tooltip.style.left = `${left}px`;
+    tooltip.style.top = `${top}px`;
+  }
 
   function alignmentLabel(months, change) {
     const direction = change > 0 ? "상승" : change < 0 ? "하락" : "보합";
@@ -31,20 +94,19 @@ function createWeeklyChart(find, formatPrice) {
           context.strokeStyle = ink;
           context.fillStyle = fill;
           const visible = [];
-          for (const [start, end, months, change] of alignmentBands) {
+          for (const [start, end, months] of alignmentBands) {
             const from = scale.logicalToCoordinate(start) - halfBar;
             const to = scale.logicalToCoordinate(end) + halfBar;
             const left = Math.max(0, from), right = Math.min(mediaSize.width, to);
             if (right <= left) continue;
             context.fillRect(left, 0, right - left, mediaSize.height);
-            visible.push({from, to, left, right, months, change});
+            visible.push({from, to, left, right, months});
           }
           const laneEnds = [-Infinity, -Infinity];
-          for (const {from, to, left, right, months, change} of visible) {
-            if (right - left < 14) continue;
-            const label = alignmentLabel(months, change);
+          for (const {from, to, left, right, months} of visible) {
+            const label = `${months.toFixed(1)}개월`;
             const halfLabel = context.measureText(label).width / 2 + 4;
-            if (2 * halfLabel > mediaSize.width) continue;
+            if (2 * halfLabel > right - left) continue;
             const center = Math.max(halfLabel, Math.min(mediaSize.width - halfLabel, (left + right) / 2));
             const lane = laneEnds.findIndex(end => end + 6 <= Math.min(left, center - halfLabel));
             if (lane < 0) continue;
@@ -98,13 +160,16 @@ function createWeeklyChart(find, formatPrice) {
     return requests.get(path);
   }
 
-  function inspect(time) {
-    const date = time && typeof time === "object"
+  function dateKey(time) {
+    return time && typeof time === "object"
       ? [time.year, String(time.month).padStart(2, "0"), String(time.day).padStart(2, "0")].join("-") : time;
-    const entry = byDate.get(date) || latest;
+  }
+
+  function inspect(time) {
+    const entry = byDate.get(dateKey(time)) || latest;
     if (entry === inspected) return;
     inspected = entry;
-    const {point, previousClose, alignment} = entry;
+    const {point, previousClose} = entry;
     const [day, open, high, low, close, ...means] = point;
     const price = value => value == null ? "–" : formatPrice(value);
     const heading = document.createElement("b");
@@ -124,18 +189,13 @@ function createWeeklyChart(find, formatPrice) {
     readout.replaceChildren(heading, priceField("시", open), priceField("고", high),
       priceField("저", low), priceField("종", close), changeField,
       ...periods.map((period, i) => priceField(`${period}주`, means[i])));
-    if (alignment) {
-      const phase = document.createElement("span");
-      phase.textContent = `정배열 ${alignmentLabel(alignment[2], alignment[3])}`;
-      readout.append(phase);
-    }
   }
 
   function initChart() {
     const {createChart, CandlestickSeries, LineSeries, CrosshairMode} = window.LightweightCharts;
     const theme = getComputedStyle(document.body);
     const color = name => theme.getPropertyValue(name).trim();
-    chart = createChart(find("chart-canvas"), {
+    chart = createChart(plot, {
       autoSize: true,
       layout: {background: {color: color("--panel")}, textColor: color("--fg"), attributionLogo: false},
       grid: {vertLines: {color: color("--line")}, horzLines: {color: color("--line")}},
@@ -153,9 +213,53 @@ function createWeeklyChart(find, formatPrice) {
     averages = colors.map(color => chart.addSeries(LineSeries, {
       color, lineWidth: 1, priceLineVisible: false, lastValueVisible: false,
     }));
-    chart.subscribeCrosshairMove(event => inspect(event.time));
-    chart.subscribeClick(event => { if (event.time) inspect(event.time); });
+    const inspectPoint = event => {
+      inspect(event.time);
+      const point = event.point;
+      if (!point) return hidePhase();
+      showPhase(byDate.get(dateKey(event.time))?.phase, plot, point.x, point.y);
+    };
+    chart.subscribeCrosshairMove(inspectPoint);
+    chart.subscribeClick(inspectPoint);
   }
+
+  const compactChart = matchMedia("(max-width:550px)");
+  let staticFund;
+  function renderStaticPhases() {
+    const {chartWeeks, alignmentPhases} = staticFund || {};
+    const image = find("static-phases");
+    image.replaceChildren();
+    if (!chartWeeks || !alignmentPhases) return;
+    const axisWidth = (compactChart.matches ? .83 : .9) - .035;
+    const position = index => 100 * (.035 + (index + 2) / (chartWeeks + 3) * axisWidth);
+    for (const phase of alignmentPhases) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.setAttribute("aria-label", `정배열 ${phase.start}부터 ${phase.end}까지 상세`);
+      button.setAttribute("aria-describedby", tooltip.id);
+      const from = position(Math.max(0, phase.range[0]) - .5);
+      const to = position(phase.range[1] + .5);
+      button.style.left = `${from}%`;
+      button.style.width = `${to - from}%`;
+      const reveal = event => {
+        const bounds = fallback.getBoundingClientRect(), area = button.getBoundingClientRect();
+        const usePointer = event.type === "pointerenter" || (event.type === "click" && event.detail !== 0);
+        const x = usePointer ? event.clientX - bounds.left : area.left + area.width / 2 - bounds.left;
+        const y = usePointer ? event.clientY - bounds.top : area.top - bounds.top + 8;
+        showPhase(phase, fallback, x, y);
+      };
+      for (const type of ["pointerenter", "focus", "click"]) button.addEventListener(type, reveal);
+      for (const type of ["pointerleave", "blur"]) button.addEventListener(type, hidePhase);
+      image.append(button);
+    }
+  }
+  compactChart.addEventListener("change", () => {
+    hidePhase();
+    renderStaticPhases();
+  });
+  for (const host of [plot, fallback]) host.addEventListener("keydown", event => {
+    if (event.key === "Escape") hidePhase();
+  });
 
   function fit() {
     if (chart) chart.timeScale().fitContent();
@@ -189,6 +293,9 @@ function createWeeklyChart(find, formatPrice) {
 
   return async (dataPath, fund, date, version) => {
     const token = ++request;
+    hidePhase();
+    staticFund = fund;
+    renderStaticPhases();
     interactive.hidden = true;
     fallback.hidden = false;
     if (!fund.series) return;
@@ -205,7 +312,7 @@ function createWeeklyChart(find, formatPrice) {
       count = points.length;
       byDate = new Map(points.map((point, i) => [point[0], {
         point, previousClose: i === 0 ? source.previousClose : points[i - 1][4],
-        alignment: alignmentBands.find(([start, end]) => i >= start && i <= end),
+        phase: fund.alignmentPhases?.find(({range: [start, end]}) => i >= start && i <= end),
       }]));
       const latestDate = points.at(-1)[0];
       latest = byDate.get(latestDate);

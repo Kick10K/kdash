@@ -18,6 +18,7 @@ from us_mmt import (
     draw_chart, read_bars, update_bars,
 )
 from us_weekly_funds import ALTERNATIVES, COVERAGE_GAPS, THEMES
+from us_weekly_phase import daily_signals, phase_details
 
 OUT_DIR = MMT_DIR.with_name("us-weekly")
 LOCAL_OUT_DIR = MMT_DIR.with_name("us-weekly-local")
@@ -194,16 +195,19 @@ def build_weekly(existing=None, *, cache_only=False, now=None):
     if not benchmark:
         raise RuntimeError("수신을 마친 미국 주봉이 없습니다.")
     as_of = max(benchmark)
-    publish_snapshot(histories, weeks, as_of, OUT_DIR)
+    daily = {ticker: adjusted_bars(ticker, bars, as_of) for ticker, bars in histories.items()}
+    sessions = [day for week, days in weeks.items() if week <= as_of for day in days]
+    signals = daily_signals(daily, sessions)
+    publish_snapshot(daily, weeks, as_of, OUT_DIR, sessions, signals)
     if has_archive:
-        publish_snapshot(histories, weeks, as_of, LOCAL_OUT_DIR, local=True)
+        publish_snapshot(daily, weeks, as_of, LOCAL_OUT_DIR, sessions, signals, local=True)
     if not cache_only:
         from us_etf_holdings import update_holdings
 
         update_holdings(tickers, now.astimezone(NY).date())
 
 
-def publish_snapshot(histories, weeks, as_of, output, *, local=False):
+def publish_snapshot(daily, weeks, as_of, output, sessions, signals, *, local=False):
     dates = [day for day in weeks if day <= as_of]
     funds = []
     output.mkdir(parents=True, exist_ok=True)
@@ -215,7 +219,7 @@ def publish_snapshot(histories, weeks, as_of, output, *, local=False):
         ]
         by_ticker = {}
         for ticker, name, sector, level in (*WEEKLY_FUNDS, *alternatives):
-            adjusted = adjusted_bars(ticker, histories[ticker], as_of)
+            adjusted = daily[ticker]
             rows = weekly_bars(adjusted, weeks)
             try:
                 rows = add_archived_weeks(ticker, rows, weeks, as_of)
@@ -237,6 +241,8 @@ def publish_snapshot(histories, weeks, as_of, output, *, local=False):
                 fund["chartWeeks"] = min(CHART_WEEKS, len(dates)-first)
                 chart_dates = dates[first:]
                 points, bands = chart_points(rows, chart_dates, fund["chartWeeks"])
+                fund["alignmentPhases"] = phase_details(bands, rows, chart_dates, fund["chartWeeks"], adjusted,
+                                                        sessions, signals[ticker], metrics)
                 fund["from"] = chart_dates[-fund["chartWeeks"]]
                 fund["chart"] = f"{ticker}.png"
                 draw_chart(stage / fund["chart"], rows, chart_dates, sessions=fund["chartWeeks"], lines=LINES,

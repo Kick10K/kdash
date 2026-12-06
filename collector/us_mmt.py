@@ -152,6 +152,10 @@ def measure(bars: dict, dates: list[str]):
     }
 
 
+def peer_percentile(value, peers):
+    return sum(1 if peer < value else .5 if peer == value else 0 for peer in peers) * 100 / len(peers)
+
+
 def draw_alignment_labels(ax, bands, compact):
     from matplotlib.font_manager import FontProperties, findfont
 
@@ -168,12 +172,12 @@ def draw_alignment_labels(ax, bands, compact):
     spacing = ax.transData.transform((1, 0))[0] - ax.transData.transform((0, 0))[0]
     lane_ends = [-math.inf, -math.inf]
     lower, upper = ax.get_xlim()
-    for start, end, months, change in bands:
-        side = "상승" if change > 0 else "하락" if change < 0 else "보합"
-        label = f"{months:.1f}개월({abs(change):.1f}%{side})" if korean else f"{months:.1f} mo ({change:+.1f}%)"
-        text_width = renderer.get_text_width_height_descent(label, font, False)[0]
+    for start, end, months, _ in bands:
+        label = f"{months:.1f}개월" if korean else f"{months:.1f} mo"
         left, right = max(-.5, start - .5) + .35, end + .15
-        if (right - left) * spacing < 16:
+        width = (right - left) * spacing
+        text_width = renderer.get_text_width_height_descent(label, font, False)[0]
+        if width < text_width + 6:
             continue
         half_label = (text_width / 2 + 3) / spacing
         if upper - lower < 2 * half_label:
@@ -266,9 +270,9 @@ def build_snapshot(histories: dict):
         measurement = measured.get(ticker)
         if measurement and len(eligible) == len(FUNDS):
             value = measurement["return"]
-            weaker = sum(peer < value for peer in eligible)
-            ties = sum(peer == value for peer in eligible) - 1
-            rank = (weaker + ties / 2) * 100 / (len(eligible) - 1)
+            peers = eligible.copy()
+            peers.remove(value)
+            rank = peer_percentile(value, peers)
             checks = measurement["checks"] + [(rank >= 70, f"{rank:.1f} 백분위")]
             row.update(rs=round(rank, 1), checks=checks, score=sum(ok for ok, _ in checks))
         elif measurement:

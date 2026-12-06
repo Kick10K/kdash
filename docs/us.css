@@ -103,6 +103,16 @@ td:nth-child(2),td:nth-child(3){white-space:nowrap}
 .weekly-price-change[data-direction=up]{color:var(--ok)}
 .weekly-price-change[data-direction=down]{color:var(--risk)}
 #weekly-chart-canvas{height:clamp(230px,36vw,450px);width:100%;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+#weekly-chart-canvas,#weekly-static-area{position:relative}
+#weekly-chart-canvas:has(.weekly-phase-tooltip:not([hidden])){overflow:visible}
+#weekly-static-phases{position:absolute;inset:4% 0 12%;pointer-events:none}
+#weekly-static-phases button{position:absolute;top:0;height:100%;padding:0;border:0;background:transparent;pointer-events:auto}
+.weekly-phase-tooltip{position:absolute;z-index:2;max-width:min(340px,calc(100% - 8px));padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);box-shadow:0 3px 12px #0003;pointer-events:none;font-size:12px}
+.weekly-phase-tooltip strong,.weekly-phase-tooltip dt{font-weight:700}
+.weekly-phase-tooltip dl{margin:4px 0 0}
+.weekly-phase-tooltip dl>div{display:flex;flex-wrap:wrap;gap:0 6px;justify-content:space-between;border-top:1px solid var(--line);padding:3px 0}
+.weekly-phase-tooltip dd{margin:0}
+@media(max-width:550px){#weekly-static-phases{bottom:13%}}
 .weekly-chart-credit{text-align:right;margin-top:4px}
 #weekly-chart-dialog{width:min(1100px,calc(100% - 16px));padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--fg)}
 #weekly-chart-dialog::backdrop{background:#0008}
