@@ -75,7 +75,7 @@
     holdingsMore.setAttribute("aria-expanded", String(allHoldings));
   }
 
-  async function showHoldings(fund, reveal = false) {
+  async function showHoldings(fund) {
     holdingsTicker = fund.ticker;
     const title = find("holdings-title");
     title.textContent = `${fund.ticker} 구성종목`;
@@ -84,7 +84,6 @@
     allHoldings = false;
     holdingsTable.hidden = holdingsMore.hidden = holdingsSource.hidden = holdingsEtfiq.hidden = true;
     holdingsPanel.hidden = false;
-    if (reveal) title.scrollIntoView({block: "nearest"});
     const books = await loadHoldings();
     if (holdingsTicker !== fund.ticker || holdingsPanel.hidden) return;
     holdingsBook = books?.[fund.ticker];
@@ -113,7 +112,7 @@
   });
   find("holdings-close").addEventListener("click", () => {
     holdingsPanel.hidden = true;
-    find("rows").querySelector('[aria-pressed="true"]')?.focus();
+    find("rows").querySelector('[aria-pressed="true"]')?.focus({preventScroll: true});
   });
 
   function showFund(representative, fund = representative) {
@@ -138,7 +137,7 @@
         button.addEventListener("click", () => {
           showFund(representative, item);
           showHoldings(item);
-          variants.querySelector('[aria-pressed="true"]').focus();
+          variants.querySelector('[aria-pressed="true"]').focus({preventScroll: true});
         });
         return button;
       }));
@@ -222,7 +221,7 @@
     row.append(symbol, alignment, trend);
     row.addEventListener("click", () => {
       showFund(fund);
-      showHoldings(fund, true);
+      showHoldings(fund);
     });
     return row;
   }

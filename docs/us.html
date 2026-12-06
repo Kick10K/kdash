@@ -7,10 +7,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="market-nav.css">
-<link rel="stylesheet" href="us.css?v=7">
+<link rel="stylesheet" href="us.css?v=8">
 <script src="us.js" defer></script>
 <script src="us-weekly-chart.js?v=2" defer></script>
-<script src="us-weekly.js?v=5" defer></script>
+<script src="us-weekly.js?v=6" defer></script>
 </head>
 <body>
 <header class="market-header">
@@ -93,7 +93,7 @@
               <label><input type="checkbox" value="weakening">악화</label>
             </fieldset>
           </div>
-          <div class="weekly-table" id="weekly-table">
+          <div class="weekly-table" id="weekly-table" tabindex="0" role="region" aria-label="ETF 목록 표">
             <table>
               <thead><tr><th scope="col">업종 · ETF</th><th scope="col">현재 배열</th><th scope="col">4주 전 대비</th></tr></thead>
               <tbody id="weekly-rows"></tbody>
@@ -107,7 +107,7 @@
             <button id="weekly-holdings-close" class="close" type="button">닫기</button>
           </div>
           <p id="weekly-holdings-meta" class="muted" role="status"></p>
-          <div class="weekly-holdings-table" id="weekly-holdings-table" hidden>
+          <div class="weekly-holdings-table" id="weekly-holdings-table" tabindex="0" role="region" aria-label="ETF 구성종목 표" hidden>
             <table>
               <thead><tr><th scope="col">구성종목</th><th scope="col">비중</th></tr></thead>
               <tbody id="weekly-holdings-rows"></tbody>
