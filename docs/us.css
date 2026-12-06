@@ -91,6 +91,9 @@ td:nth-child(2),td:nth-child(3){white-space:nowrap}
 #weekly-price-readout{display:flex;flex-wrap:wrap;gap:2px 8px;margin-bottom:4px}
 #weekly-price-readout b{flex-basis:100%;color:var(--fg)}
 #weekly-price-readout span{white-space:nowrap}
+.weekly-price-change{font-weight:700}
+.weekly-price-change[data-direction=up]{color:var(--ok)}
+.weekly-price-change[data-direction=down]{color:var(--risk)}
 #weekly-chart-canvas{height:clamp(230px,36vw,450px);width:100%;border:1px solid var(--line);border-radius:6px;overflow:hidden}
 .weekly-chart-credit{text-align:right;margin-top:4px}
 #weekly-chart-dialog{width:min(1100px,calc(100% - 16px));padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--fg)}

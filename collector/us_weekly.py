@@ -227,7 +227,10 @@ def publish_snapshot(histories, weeks, as_of, output, *, local=False):
                            sessions=fund["chartWeeks"], lines=LINES)
                 if local:
                     fund["series"] = f"{ticker}-series.js"
+                    previous_week_index = len(chart_dates) - fund["chartWeeks"] - 1
+                    previous_week = rows.get(chart_dates[previous_week_index]) if previous_week_index >= 0 else None
                     payload = {"ticker": ticker, "date": as_of,
+                               "previousClose": previous_week[3] if previous_week else None,
                                "points": chart_points(rows, chart_dates, fund["chartWeeks"])}
                     (stage / fund["series"]).write_text(
                         "window.KD_WEEKLY_SERIES=window.KD_WEEKLY_SERIES||{};"

@@ -6,6 +6,9 @@ function createWeeklyChart(find, formatPrice) {
   const expand = find("expand");
   const colors = ["#2181cc", "#159477", "#b47518", "#9262b3"];
   const periods = [4, 13, 26, 52];
+  const formatChange = new Intl.NumberFormat("ko-KR", {
+    style: "percent", signDisplay: "exceptZero", minimumFractionDigits: 2, maximumFractionDigits: 2,
+  });
   const requests = new Map();
   let chart, candle, averages, byDate, latest, inspected, count, request = 0;
 
@@ -28,20 +31,29 @@ function createWeeklyChart(find, formatPrice) {
   function inspect(time) {
     const date = time && typeof time === "object"
       ? [time.year, String(time.month).padStart(2, "0"), String(time.day).padStart(2, "0")].join("-") : time;
-    const point = byDate.get(date) || latest;
-    if (point === inspected) return;
-    inspected = point;
+    const entry = byDate.get(date) || latest;
+    if (entry === inspected) return;
+    inspected = entry;
+    const {point, previousClose} = entry;
     const [day, open, high, low, close, ...means] = point;
     const price = value => value == null ? "–" : formatPrice(value);
-    const fields = [["시", open], ["고", high], ["저", low], ["종", close],
-      ...periods.map((period, i) => [`${period}주`, means[i]])];
     const heading = document.createElement("b");
     heading.textContent = `${day} ET`;
-    readout.replaceChildren(heading, ...fields.map(([label, value]) => {
+    const priceField = (label, value) => {
       const span = document.createElement("span");
       span.textContent = `${label} ${price(value)}`;
       return span;
-    }));
+    };
+    const change = Number.isFinite(close) && Number.isFinite(previousClose) && previousClose > 0
+      ? (close - previousClose) / previousClose : null;
+    const changeField = document.createElement("span");
+    changeField.className = "weekly-price-change";
+    if (change) changeField.dataset.direction = change > 0 ? "up" : "down";
+    changeField.textContent = `전주 대비 ${change == null ? "–" : formatChange.format(change)}`;
+    changeField.title = "선택한 주 종가의 직전 거래주 종가 대비 등락률";
+    readout.replaceChildren(heading, priceField("시", open), priceField("고", high),
+      priceField("저", low), priceField("종", close), changeField,
+      ...periods.map((period, i) => priceField(`${period}주`, means[i])));
   }
 
   function initChart() {
@@ -114,15 +126,18 @@ function createWeeklyChart(find, formatPrice) {
       if (source?.date !== date || !source.points.length) return;
       const points = source.points;
       count = points.length;
-      byDate = new Map(points.map(point => [point[0], point]));
-      latest = points.at(-1);
+      byDate = new Map(points.map((point, i) => [point[0], {
+        point, previousClose: i === 0 ? source.previousClose : points[i - 1][4],
+      }]));
+      const latestDate = points.at(-1)[0];
+      latest = byDate.get(latestDate);
       interactive.hidden = false;
       if (!chart) initChart();
       candle.setData(points.map(([time, open, high, low, close]) =>
         close == null ? {time} : {time, open, high, low, close}));
       averages.forEach((series, i) => series.setData(points.map(point => point[i+5] == null
         ? {time: point[0]} : {time: point[0], value: point[i+5]})));
-      inspect(latest[0]);
+      inspect(latestDate);
       fallback.hidden = true;
       requestAnimationFrame(() => { if (token === request) fit(); });
     } catch {
