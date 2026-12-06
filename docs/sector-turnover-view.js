@@ -1,0 +1,111 @@
+"use strict";
+
+function createSectorTurnoverView({loadScript, fN, esc}) {
+  const baselineSessions = 20;
+  const root = document.getElementById("sectorTurnover");
+  const get = suffix => document.getElementById("sectorTurnover" + suffix);
+  const table = get("Table"), viewport = get("Viewport"), meta = get("Meta");
+  const levelControl = get("Level"), windowControl = get("Window");
+  const dateLabel = day => day.slice(5).replace("-", ".");
+  let date, source, level = "middle", pending;
+  const mean = values => values.every(Number.isFinite)
+    ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
+
+  function money(value) {
+    if (value == null) return "–";
+    if (value >= 1e6) return fN(value / 1e6, 2) + "조";
+    return fN(value / 100, 1) + "억";
+  }
+
+  function turnoverPoint(current, prior, name, index) {
+    const amount = current?.[index]?.[name]?.[0] ?? null;
+    if (amount === null || prior.length !== baselineSessions) return {amount, average: null, ratio: null};
+    const average = mean(prior.map(day => day?.[index]?.[name]?.[0]));
+    const ratio = average > 0 ? amount / average : null;
+    return {amount, average, ratio};
+  }
+
+  function ratioLabel(ratio) {
+    if (ratio === null) return "–";
+    const label = fN(ratio, 2);
+    if (label === "1.00" && ratio !== 1) return ratio > 1 ? ">1.00" : "<1.00";
+    return label;
+  }
+
+  function ratioCell(point, day) {
+    const {amount, average, ratio} = point;
+    if (ratio === null) return '<td class="mut" title="비교할 거래대금 자료 부족">–</td>';
+    const tone = ratio > 1 ? "up" : ratio < 1 ? "down" : "";
+    const tint = Math.min(43, 8 + 44 * Math.abs(ratio - 1));
+    const style = tone ? ' style="--turnover-color:var(--' + tone + ');--turnover-tint:' + tint + '%"' : "";
+    const title = day + " 거래대금 " + money(amount) + "원 · 직전 20거래일 평균 " + money(average) + "원";
+    return '<td class="turnover-ratio"' + style + ' title="' + esc(title) + '">' + esc(ratioLabel(ratio)) + '</td>';
+  }
+
+  function render() {
+    const data = window.KD_SECTOR_TURNOVER?.days;
+    const current = data?.[date];
+    viewport.hidden = !current || source !== "data/";
+    if (viewport.hidden) {
+      meta.textContent = date + " 기준 섹터 거래대금 자료가 없습니다.";
+      return;
+    }
+    const entries = Object.entries(data).filter(([day]) => day <= date).sort(([a], [b]) => a.localeCompare(b));
+    const limit = Number(windowControl.value);
+    const first = Math.max(0, entries.length - limit);
+    const dates = entries.slice(first).map(([day]) => day);
+    const index = level === "major" ? 2 : 1;
+    const windows = entries.slice(first).map(([, snapshot], offset) => {
+      const end = first + offset;
+      return {snapshot, prior: entries.slice(Math.max(0, end - baselineSessions), end).map(([, day]) => day)};
+    });
+    const rows = Object.entries(current[index]).map(([name, [, count]]) => {
+      const points = windows.map(({snapshot, prior}) => turnoverPoint(snapshot, prior, name, index));
+      const latest = points.at(-1), previous = windows.at(-1).prior;
+      const share = latest.amount / current[0] * 100;
+      const pastShare = previous.length === baselineSessions ? mean(previous.map(day => {
+        const amount = day?.[index]?.[name]?.[0];
+        return Number.isFinite(amount) && day[0] > 0 ? amount / day[0] * 100 : null;
+      })) : null;
+      return {name, count, points, latest, share, pastShare};
+    }).sort((a, b) => (b.latest.ratio ?? -1) - (a.latest.ratio ?? -1) ||
+      b.latest.amount - a.latest.amount || a.name.localeCompare(b.name, "ko"));
+    const above = rows.filter(row => row.latest.ratio > 1).length;
+    const comparable = rows.filter(row => row.latest.ratio !== null).length;
+    meta.textContent = dates[0] + " ~ " + date + " · " + dates.length + "거래일 · 기준일 평균 초과 " +
+      above + "/" + comparable + "개 섹터 · 기준일 배율순";
+    table.innerHTML = '<thead><tr><th scope="col" class="l">섹터 · 종목 수</th>' +
+      dates.map(day => '<th scope="col" title="' + day + '">' + dateLabel(day) + '</th>').join("") +
+      '<th scope="col">기준일 대금</th><th scope="col">직전 20일 평균</th><th scope="col">기준일 배율</th>' +
+      '<th scope="col">시장 비중 <small>직전 20일 평균</small></th></tr></thead><tbody>' +
+      rows.map(({name, count, points, latest, share, pastShare}) =>
+        '<tr><th scope="row" class="l">' + esc(name) + ' <small>' + fN(count) + '</small></th>' +
+        points.map((point, i) => ratioCell(point, dates[i])).join("") +
+        '<td>' + money(latest.amount) + '</td><td>' + money(latest.average) + '</td>' +
+        ratioCell(latest, date) + '<td>' + fN(share, 1) + '% <small>' +
+        (pastShare === null ? "–" : fN(pastShare, 1) + "%") + '</small></td></tr>'
+      ).join("") + '</tbody>';
+    viewport.scrollLeft = Math.max(0, viewport.scrollWidth - viewport.clientWidth);
+  }
+
+  levelControl.addEventListener("click", event => {
+    const button = event.target.closest("button");
+    if (!button || button.dataset.level === level) return;
+    level = button.dataset.level;
+    for (const choice of levelControl.children) {
+      choice.classList.toggle("on", choice === button);
+      choice.setAttribute("aria-pressed", String(choice === button));
+    }
+    render();
+  });
+  windowControl.addEventListener("change", render);
+
+  return (asOf, path) => {
+    date = asOf;
+    source = path;
+    if (source !== "data/" || window.KD_SECTOR_TURNOVER) return render();
+    meta.textContent = "섹터 거래대금을 불러오는 중입니다.";
+    if (!pending) pending = loadScript(source + "sector-turnover.js")
+      .then(render).catch(() => { pending = null; render(); });
+  };
+}

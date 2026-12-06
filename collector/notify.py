@@ -70,25 +70,8 @@ def build_message(D: dict) -> str | None:
             rk = "/".join(str(r["inv"][k]["rank"]) for k in C.INVESTORS)
             lines.append(f"· {r['n']} {r['s']:.2f}% ({fmt(r['amt'], 0)}백만) 순위 {rk}" + (f" [{r['sec']}]" if r.get("sec") else ""))
 
-    trk = D.get("tracking", [])
-    new = [r for r in trk if r["start"] == D["date"]]
-    if new:
-        lines.append("\n<b>■ 신규 매집 감지</b>")
-        for r in new[:10]:
-            lines.append(f"· {r['n']} 합산강도 {r['s_sum']:.2f}%" + (f" [{r['sec']}]" if r.get("sec") else ""))
-    again = [r for r in trk if r["last"] == D["date"] and r["start"] != D["date"]]
-    if again:
-        lines.append("\n<b>■ 재감지 (매집 반복)</b>")
-        for r in again[:10]:
-            lines.append(f"· {r['n']} {r['count']}회째 · 첫 감지 대비 {r['chg']:+.1f}%")
-    re_ = [r for r in trk if r["status"] == "재점화 후보"]
-    if re_:
-        lines.append("\n<b>■ 재점화 후보</b>")
-        for r in re_[:8]:
-            lines.append(f"· {r['n']} · {r['note']}")
-
     if len(lines) <= 2:
-        lines.append("오늘은 감지된 종목이 없습니다.")
+        lines.append("오늘은 3기관 동시수급 상위 종목이 없습니다.")
     lines.append("\n참고용 정보이며 투자 판단의 책임은 본인에게 있습니다.")
     return "\n".join(lines)
 

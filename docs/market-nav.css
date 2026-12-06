@@ -1,4 +1,6 @@
-.market-switch{display:flex;align-items:center;gap:4px;padding:3px;width:max-content;border:1px solid var(--line);border-radius:9px;background:var(--panel)}
+.market-switch{display:flex;align-items:center;gap:4px;padding:3px;width:max-content;max-width:100%;flex-wrap:wrap;border:1px solid var(--line);border-radius:9px;background:var(--panel)}
 .market-switch a{padding:4px 12px;border-radius:6px;color:var(--muted);text-decoration:none;font-size:13px;font-weight:700;white-space:nowrap}
 .market-switch a[aria-current="page"]{background:var(--accent);color:var(--panel)}
 .market-switch a:not([aria-current]):hover{color:var(--accent);background:var(--accent-soft)}
+
+@media(max-width:600px){.market-switch{gap:2px}.market-switch a{padding:4px 7px;font-size:12px}.market-header .header-inner{flex-wrap:wrap;padding-block:8px}}

@@ -221,6 +221,14 @@ def main():
             except Exception as e:
                 print("[시장 브레스] 계산 실패:", e)
 
+        if not (a.sample or a.funds_only):
+            try:
+                from sector_turnover import update_sector_turnover
+
+                update_sector_turnover()
+            except Exception as e:
+                print("[섹터 거래대금] 집계 실패:", e)
+
     if todo and not (a.sample or a.rebuild or a.funds_only):
         update_etfs(refresh_dates)
         try:

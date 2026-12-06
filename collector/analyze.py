@@ -166,105 +166,6 @@ def stock_row(P, t, tk, amt, st):
             "s": r2(st), "m": P.market.get(tk)}
 
 
-# ------------------------------------------------------------------ 매집 추적
-def detections(P: Panel, d: str, top_sets_cache: dict) -> set:
-    if d not in top_sets_cache:
-        top_sets_cache[d] = top_lists(P, d)[1]
-    sets = top_sets_cache[d]
-    inter = set(sets[INV[0]]).intersection(*[set(sets[k]) for k in INV[1:]])
-    allpos = (P.flow[INV[0]].loc[d] > 0)
-    for k in INV[1:]:
-        allpos &= P.flow[k].loc[d] > 0
-    strong = allpos & (P.sum3_str.loc[d] >= C.DETECT_SUM_STRENGTH) & (P.sum3_flow.loc[d] >= C.MIN_AMOUNT * 3)
-    return inter | set(strong[strong].index)
-
-
-def run_tracking(P: Panel, t: str):
-    return run_tracking_all(P, [t], {})[t]
-
-
-def run_tracking_all(P: Panel, targets, cache: dict):
-    """처음부터 하루씩 한 번만 진행하며, targets 날짜마다 추적 목록 스냅샷을 만든다"""
-    active: dict[str, dict] = {}
-    ended = []
-    events = []  # (최초 감지일, 종목) - 성과 검증용
-    idx = {d: i for i, d in enumerate(P.dates)}
-    targets = set(targets)
-    last_t = max(targets, key=lambda d: idx[d])
-    snaps = {}
-    for i, d in enumerate(P.dates[: idx[last_t] + 1]):
-        # 종료 조건
-        for tk in list(active):
-            a = active[tk]
-            px = P.close.at[d, tk] if tk in P.close.columns else np.nan
-            chg = (px / a["start_close"] - 1) * 100 if a["start_close"] else 0
-            if i - idx[a["last"]] > C.TRACK_EXPIRE_DAYS:
-                ended.append({**a, "end": d, "why": "기간만료"}); del active[tk]
-            elif not np.isnan(chg) and chg <= C.TRACK_STOP_LOSS:
-                ended.append({**a, "end": d, "why": "이탈"}); del active[tk]
-        for tk in detections(P, d, cache):
-            st, fl = P.sum3_str.at[d, tk], P.sum3_flow.at[d, tk]
-            if tk in active:
-                a = active[tk]
-                if a["last"] != d:
-                    a["count"] += 1
-                    a["last"] = d
-                    a["s_sum"] += st
-                    a["f_sum"] += fl
-            else:
-                active[tk] = {"t": tk, "start": d, "last": d, "count": 1, "s_sum": st, "f_sum": fl,
-                              "start_close": P.close.at[d, tk]}
-                events.append((d, tk))
-        if d in targets:
-            snaps[d] = (_tracking_rows(P, d, active, idx), list(ended), list(events))
-    return snaps
-
-
-def _tracking_rows(P: Panel, t: str, active: dict, idx: dict):
-    upto = idx[t]
-    rows = []
-    for tk, a in active.items():
-        i0, il = idx[a["start"]], idx[a["last"]]
-        after = P.dates[il + 1: upto + 1]
-        post = {k: float(P.flow[k].loc[after, tk].sum()) if after else 0.0 for k in INV}
-        post_sum = sum(post.values())
-        cap = P.cap.at[t, tk] if tk in P.cap.columns else np.nan
-        post_str = post_sum / cap if cap and not np.isnan(cap) else 0
-        last3 = P.dates[max(0, upto - 2): upto + 1]
-        recent3 = float(P.sum3_flow.loc[last3, tk].sum())
-        before3 = [d for d in after if d not in last3]
-        prev_sum = float(P.sum3_flow.loc[before3, tk].sum()) if before3 else 0.0
-        px = P.close.at[t, tk]
-        chg = (px / a["start_close"] - 1) * 100 if a["start_close"] else 0
-        elapsed = upto - i0 + 1
-        if elapsed <= C.NEW_DAYS:
-            status, note = "신규", f"첫 감지 후 {elapsed}일"
-        elif chg >= C.CONFIRM_GAIN and post_sum >= 0:
-            status, note = "상승확인", f"신호 대비 {chg:+.1f}%"
-        elif chg <= C.WARN_LOSS:
-            status, note = "이탈주의", f"신호 대비 {chg:+.1f}%"
-        elif upto - il <= 2:
-            status, note = "매집진행", f"최근 감지 {a['last'][5:]} · 누적 {a['count']}회"
-        elif recent3 > 0 and prev_sum < 0:
-            status, note = "재점화 후보", "수급 개선 · 가격 전환 미확인" if chg < 3 else "수급 개선 · 가격 동반"
-        else:
-            status = "추적연장"
-            note = ("재점화 후보 · " if recent3 > 0 else "") + f"최근3일 {recent3:+,.0f}백만원"
-        series = P.dates[i0: upto + 1]
-        base = a["start_close"]
-        rows.append({
-            "t": tk, "n": P.name.get(tk, tk), "start": a["start"], "last": a["last"],
-            "elapsed": elapsed, "count": a["count"], "status": status, "note": note,
-            "s_sum": r2(a["s_sum"]), "f_sum": r2(a["f_sum"], 0), "chg": r2(chg, 1),
-            "post": {k: r2(v, 0) for k, v in post.items()}, "post_sum": r2(post_sum, 0), "post_s": r2(post_str),
-            "px": [r2(P.close.at[d, tk] / base * 100, 1) for d in series],
-            "cf": [r2(v, 0) for v in P.sum3_flow.loc[series, tk].cumsum()],
-            "dates": series,
-        })
-    rows.sort(key=lambda r: -(r["s_sum"] or 0))
-    return rows
-
-
 # ------------------------------------------------------------------ 섹터
 def _cum(series: pd.Series, n: int) -> float:
     s = series.iloc[-n:]
@@ -459,44 +360,6 @@ def sector_bubble(P, dates, members_all, top_sets_by_day, w, sec_rows):
 
 
 
-# ------------------------------------------------------------------ 감지 성과 검증
-def detection_backtest(P: Panel, t: str, events):
-    """최초 감지일 종가에 샀다면 N거래일 뒤 수익률. 기준일까지의 데이터만 사용(미래 정보 없음).
-    추적 종료(이탈)된 종목도 모두 포함하므로 '살아남은 종목만 보는' 착시가 없습니다."""
-    upto = P.dates.index(t)
-    idx = {d: i for i, d in enumerate(P.dates)}
-    out = {"n_events": len(events), "first": P.dates[0], "h": {}, "recent": []}
-    for h in C.BT_HORIZONS:
-        rets, exs = [], []
-        for d, tk in events:
-            i = idx[d]
-            if i + h > upto:
-                continue
-            p0, p1 = P.close.at[d, tk], P.close.iloc[i + h][tk]
-            if not p0 or np.isnan(p0) or np.isnan(p1):
-                continue
-            r = (p1 / p0 - 1) * 100
-            mk = "KOSPI" if P.market.get(tk) == "KS" else "KOSDAQ"
-            m0, m1 = P.index[mk].iloc[i], P.index[mk].iloc[i + h]
-            rets.append(r)
-            exs.append(r - (m1 / m0 - 1) * 100 if m0 else r)
-        if rets:
-            a = np.array(rets)
-            out["h"][str(h)] = {"n": len(a), "avg": r2(a.mean()), "med": r2(np.median(a)),
-                                "win": r2((a > 0).mean() * 100, 0), "ex": r2(np.mean(exs)),
-                                "ex_win": r2((np.array(exs) > 0).mean() * 100, 0),
-                                "best": r2(a.max()), "worst": r2(a.min())}
-    for d, tk in sorted(events, reverse=True)[:60]:
-        i = idx[d]
-        row = {"d": d, "t": tk, "n": P.name.get(tk, tk)}
-        for h in C.BT_HORIZONS:
-            if i + h <= upto:
-                p0, p1 = P.close.at[d, tk], P.close.iloc[i + h][tk]
-                row[str(h)] = r2((p1 / p0 - 1) * 100, 1) if p0 and not np.isnan(p1) else None
-        row["now"] = r2((P.close.at[t, tk] / P.close.at[d, tk] - 1) * 100, 1)
-        out["recent"].append(row)
-    return out
-
 # ------------------------------------------------------------------ 연속수급
 def streaks(P: Panel, t: str):
     upto = P.dates.index(t)
@@ -640,13 +503,12 @@ def build_many(targets, *, audit=True):
             audit_days[day["date"]], audit_stocks[day["date"]] = summarize_raw_day(day, primary)
     revision = sector_revision()
     top_cache = {}
-    snaps = run_tracking_all(P, targets, top_cache)
     weighted_ranks = WeightedSectorRanks(P, members_all, major_members)
     for t in targets:
         P.cap_last = P.cap.loc[t].dropna()
         upto = P.dates.index(t) + 1
         period = P.dates[max(0, upto - max(WINDOWS)):upto]
-        data = _build_one(P, t, primary, members_all, tag, top_cache, snaps[t],
+        data = _build_one(P, t, primary, members_all, tag, top_cache,
                           rotation_windows(period, daily_rotation), close)
         day = days[upto - 1]
         market = {ticker: stock["m"] for ticker, stock in day["stocks"].items()}
@@ -660,17 +522,13 @@ def build_many(targets, *, audit=True):
         yield t, data
 
 
-def _build_one(P, t, primary, members_all, tag, top_cache, snap, rotations, close):
+def _build_one(P, t, primary, members_all, tag, top_cache, rotations, close):
     upto = P.dates.index(t)
     tops, _ = top_lists(P, t)
     for d in P.dates[max(0, upto - max(C.BUBBLE_WINDOWS) + 1): upto + 1]:
         if d not in top_cache:
             top_cache[d] = top_lists(P, d)[1]
     top_sets_by_day = top_cache
-    tracking, ended, events = snap
-    backtest = detection_backtest(P, t, events)
-    tracked = {r["t"] for r in tracking}
-
     def sec(tk):
         return primary.get(tk)
 
@@ -681,7 +539,6 @@ def _build_one(P, t, primary, members_all, tag, top_cache, snap, rotations, clos
             rows = []
             for tk, amt, st in tops[side][k]:
                 r = stock_row(P, t, tk, amt, st)
-                r["star"] = tk in tracked
                 r["sec"] = sec(tk)
                 r["multi"] = sum(tk in sets_side[side][x] for x in INV)
                 rows.append(r)
@@ -698,10 +555,6 @@ def _build_one(P, t, primary, members_all, tag, top_cache, snap, rotations, clos
                     "s": r2(P.sum3_str.at[t, tk]), "amt": r2(P.sum3_flow.at[t, tk], 0)})
     sim.sort(key=lambda r: -r["s"])
 
-    for r in tracking:
-        r["sec"] = sec(r["t"])
-        r["tag"] = tag.get(r["t"])
-
     sectors, sec_series, bubble = sector_analysis(P, t, members_all, top_sets_by_day)
     sector_members = sector_card_members(P, t, sectors, members_all)
 
@@ -715,8 +568,6 @@ def _build_one(P, t, primary, members_all, tag, top_cache, snap, rotations, clos
         "lists": lists,
         "price_sparklines": price_sparklines(close, t, lists),
         "streaks": streaks(P, t),
-        "tracking": tracking,
-        "backtest": backtest,
         "sectors": sectors,
         "sector_series": sec_series,
         "sector_rotation_windows": rotations,
@@ -758,8 +609,6 @@ def write_output(t: str, data: dict):
     # file:// 로 열어도 동작하도록 JS 로 감싼 형태로 저장
     (C.OUT_DIR / f"{t}.js").write_text(f"window.KD=window.KD||{{}};window.KD['{t}']={js};", encoding="utf-8")
     dates = sorted(p.stem for p in C.OUT_DIR.glob("????-??-??.js"))
-    cfg = {"detect_str": C.DETECT_SUM_STRENGTH, "detect_top": C.DETECT_TOP_N, "expire": C.TRACK_EXPIRE_DAYS,
-           "stop": C.TRACK_STOP_LOSS, "new_days": C.NEW_DAYS, "confirm": C.CONFIRM_GAIN, "warn": C.WARN_LOSS,
-           "top_n": C.TOP_N, "streak_top": C.STREAK_TOP_N}
+    cfg = {"detect_top": C.DETECT_TOP_N, "top_n": C.TOP_N, "streak_top": C.STREAK_TOP_N}
     (C.OUT_DIR / "dates.js").write_text(f"window.KD_DATES={json.dumps(dates)};window.KD_CFG={json.dumps(cfg)};",
                                         encoding="utf-8")

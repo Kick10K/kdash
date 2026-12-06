@@ -224,8 +224,38 @@ function createSectorRankHistory({loadScript, mk, css, fP, esc}) {
     return columns[index] ? {day: columns[index].day, name} : undefined;
   }
 
+  const tableViewport = get("Viewport");
+  const chartViewport = get("ChartViewport");
+  const chartContent = get("ChartContent");
+  const rankWidth = () => get("Table").rows[0]?.cells[0].offsetWidth || 54;
+
+  function fitChart() {
+    if (!columns.length || !tableViewport.clientWidth) return;
+    chartViewport.style.width = tableViewport.clientWidth + "px";
+    chartContent.style.width = get("Table").offsetWidth + "px";
+    chartViewport.scrollLeft = tableViewport.scrollLeft;
+  }
+
+  function syncHorizontal(source, target) {
+    if (target.clientWidth && Math.abs(target.scrollLeft - source.scrollLeft) >= 1)
+      target.scrollLeft = source.scrollLeft;
+  }
+  tableViewport.addEventListener("scroll", () => syncHorizontal(tableViewport, chartViewport), {passive:true});
+  chartViewport.addEventListener("scroll", () => syncHorizontal(chartViewport, tableViewport), {passive:true});
+  new ResizeObserver(fitChart).observe(tableViewport);
+
   const rankCursor = {
     id: "sectorRankCursor",
+    afterLayout(chart) {
+      const axis = get("ChartAxis"), scale = chart.scales.y;
+      axis.style.width = rankWidth() + "px";
+      axis.replaceChildren(...scale.ticks.map(({value}) => {
+        const label = document.createElement("span");
+        label.textContent = value + "위";
+        label.style.top = scale.getPixelForValue(value) + "px";
+        return label;
+      }));
+    },
     afterDatasetsDraw(chart) {
       const point = visiblePoint();
       const index = columns.findIndex(column => column.day === point?.day);
@@ -241,7 +271,7 @@ function createSectorRankHistory({loadScript, mk, css, fP, esc}) {
       ctx.lineTo(x, chartArea.bottom);
       ctx.stroke();
       ctx.setLineDash([]);
-      chart.data.datasets.forEach((dataset, datasetIndex) => {
+      chart.data.datasets.forEach(dataset => {
         if (point.name && point.name !== dataset.label) return;
         const y = scales.y.getPixelForValue(dataset.data[index]);
         if (dataset.data[index] == null || !Number.isFinite(y)) return;
@@ -268,44 +298,11 @@ function createSectorRankHistory({loadScript, mk, css, fP, esc}) {
       '<button type="button" class="rank-tracked ib" style="--rank-color:' + selected.get(name) +
       '" data-remove="' + esc(name) + '" aria-label="' + esc(name + " 경로 제거") + '">' + esc(name) + " ×</button>"
     ).join("");
-    get("ChartFrame").hidden = !window.Chart || !selected.size || columns.length < 2;
-    if (window.Chart) {
-      mk("sectorRanksChart", {type: "line", plugins: [rankCursor], data: {
-        labels: columns.map(column => dateLabel(column.day)),
-        datasets: [...selected].map(([name, color]) => ({
-          label: name, data: columns.map(column => column.lookup.get(name)?.rank ?? null),
-          borderColor: color, backgroundColor: color, pointRadius: columns.length > 20 ? 2 : 3,
-          borderWidth: 2, pointHitRadius: 7, spanGaps: false,
-        })),
-      }, options: {responsive: true, maintainAspectRatio: false, animation: false,
-        interaction: {mode: "index", intersect: false},
-        onHover(event, _active, chart) {
-          const point = chartPoint(event, chart);
-          if (!point || (point.day === hoverPoint?.day && !hoverPoint.name)) return;
-          hoverPoint = point;
-          syncPoint(true);
-        },
-        onClick(event, _active, chart) {
-          const hits = chart.getElementsAtEventForMode(event, "nearest", {intersect: true}, false);
-          const name = hits.length ? chart.data.datasets[hits[0].datasetIndex].label : undefined;
-          const point = chartPoint(event, chart, name);
-          if (!point) return;
-          pinnedPoint = point;
-          hoverPoint = undefined;
-          inspected = name ? point : undefined;
-          syncPoint(true, true);
-          details();
-        },
-        plugins: {legend: {display: false}, tooltip: {callbacks: {label: item => item.dataset.label + " " + item.raw + "위"}}},
-        scales: {x: {grid: {display: false}, ticks: {maxTicksLimit: 9, maxRotation: 0, color: css("--muted")}},
-          y: {reverse: true, min: 1, max: Math.max(2, maxRank), grid: {color: css("--line")},
-            ticks: {precision: 0, color: css("--muted"), callback: value => value + "위"}}},
-      }});
-      rankChart = window.Chart.getChart(get("Chart"));
-    }
     const table = get("Table");
     const periodMode = Boolean(periods[get("Mode").value]);
-    table.innerHTML = '<thead><tr><th scope="col">순위</th>' +
+    table.style.width = (54 + columns.length * 128) + "px";
+    table.innerHTML = '<colgroup><col class="rank-fixed-col">' + '<col>'.repeat(columns.length) +
+      '</colgroup><thead><tr><th scope="col">순위</th>' +
       columns.map(column => '<th scope="col"><button type="button" data-rank-day="' + column.day +
         '" aria-label="차트에서 ' + column.day + ' 표시">' + dateLabel(column.day) + '</button></th>').join("") +
       '</tr></thead><tbody>' + Array.from({length: maxRank}, (_, i) =>
@@ -322,6 +319,44 @@ function createSectorRankHistory({loadScript, mk, css, fP, esc}) {
             esc(row.name) + value + '</button></td>';
         }).join("") + '</tr>'
       ).join("") + '</tbody>';
+    get("ChartFrame").hidden = !window.Chart || !selected.size || columns.length < 2;
+    fitChart();
+    if (window.Chart) {
+      mk("sectorRanksChart", {type: "line", plugins: [rankCursor], data: {
+        labels: columns.map(column => dateLabel(column.day)),
+        datasets: [...selected].map(([name, color]) => ({
+          label: name, data: columns.map(column => column.lookup.get(name)?.rank ?? null),
+          borderColor: color, backgroundColor: color, pointRadius: columns.length > 20 ? 2 : 3,
+          borderWidth: 2, pointHitRadius: 7, spanGaps: false,
+        })),
+      }, options: {responsive: true, maintainAspectRatio: false, animation: false,
+        interaction: {mode: "index", intersect: false},
+        layout: {autoPadding: false, padding: {top: 9}},
+        onHover(event, _active, chart) {
+          const point = chartPoint(event, chart);
+          if (!point || (point.day === hoverPoint?.day && !hoverPoint.name)) return;
+          hoverPoint = point;
+          syncPoint();
+        },
+        onClick(event, _active, chart) {
+          const hits = chart.getElementsAtEventForMode(event, "nearest", {intersect: true}, false);
+          const name = hits.length ? chart.data.datasets[hits[0].datasetIndex].label : undefined;
+          const point = chartPoint(event, chart, name);
+          if (!point) return;
+          pinnedPoint = point;
+          hoverPoint = undefined;
+          inspected = name ? point : undefined;
+          syncPoint(true, true);
+          details();
+        },
+        plugins: {legend: {display: false}, tooltip: {callbacks: {label: item => item.dataset.label + " " + item.raw + "위"}}},
+        scales: {x: {offset: true, grid: {display: false}, ticks: {autoSkip: false, maxRotation: 0, color: css("--muted")}},
+          y: {reverse: true, min: 1, max: Math.max(2, maxRank), grid: {color: css("--line"), drawTicks: false},
+            afterFit: scale => { scale.width = rankWidth(); },
+            ticks: {display: false, precision: 0, maxTicksLimit: 10}}},
+      }});
+      rankChart = window.Chart.getChart(get("Chart"));
+    }
     highlightedPoint = undefined;
     syncPoint();
     summaries(summary);
@@ -372,7 +407,8 @@ function createSectorRankHistory({loadScript, mk, css, fP, esc}) {
     }
     renderSelection(summary);
     if (pinnedPoint) syncPoint(true);
-    else get("Viewport").scrollLeft = get("Viewport").scrollWidth;
+    else tableViewport.scrollLeft = tableViewport.scrollWidth;
+    syncHorizontal(tableViewport, chartViewport);
   }
 
   root.addEventListener("click", event => {
