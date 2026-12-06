@@ -19,55 +19,58 @@ function createWeeklyChart(find, formatPrice) {
   tooltip.setAttribute("role", "tooltip");
   tooltip.id = "weekly-phase-tooltip";
   tooltip.hidden = true;
-  let shownPhase;
+  let shownPhase, phaseTrigger;
 
   function hidePhase() {
     shownPhase = undefined;
+    phaseTrigger?.setAttribute("aria-expanded", "false");
+    phaseTrigger = undefined;
     tooltip.hidden = true;
   }
 
-  function showPhase(phase, host, x, y) {
-    if (!phase) return hidePhase();
+  function togglePhase(phase, host, x, y, trigger) {
+    if (!phase || shownPhase === phase) return hidePhase();
+    phaseTrigger?.setAttribute("aria-expanded", "false");
+    phaseTrigger = trigger;
+    phaseTrigger?.setAttribute("aria-expanded", "true");
+    shownPhase = phase;
     if (tooltip.parentNode !== host) host.append(tooltip);
-    if (shownPhase !== phase) {
-      shownPhase = phase;
-      const pct = value => formatChange.format(value / 100);
-      const title = document.createElement("strong");
-      title.textContent = `공세 ${alignmentLabel(phase.months, phase.return)}`;
-      const dates = document.createElement("div");
-      dates.className = "muted";
-      dates.textContent = `${phase.start} ~ ${phase.end} ET`;
-      const rows = document.createElement("dl");
-      const add = (label, value) => {
-        const row = document.createElement("div");
-        const key = document.createElement("dt"), detail = document.createElement("dd");
-        key.textContent = label;
-        detail.textContent = value;
-        row.append(key, detail);
-        rows.append(row);
-      };
-      const basis = phase.priceBasis === "daily" ? "일봉" : "주봉";
-      add(`시작 종가 → 최고가 · ${basis}`,
-        `${pct(phase.peak.return)} · ${formatPrice(phase.peak.price)} (${phase.peak.date})`);
-      add(`최대낙폭 · ${basis} 종가`, `${pct(phase.mdd.return)}${phase.mdd.return < 0
-        ? ` (${phase.mdd.from} → ${phase.mdd.to})` : ""}`);
-      if (phase.warnings?.length) add("4·13 데드크로스 · 공세 유지",
-        phase.warnings.map(mark => mark.date).join(" · "));
-      if (phase.exitReason === "cross") add("4·26 데드크로스 · 공세 종료",
-        `${phase.end} · 종료 종가 수익률 ${pct(phase.return)}`);
-      else if (phase.exitReason === "gap") add("공세 확인 범위", "이력 공백 전까지");
-      else add("공세 상태", "진행 중");
-      const mmt = phase.mmt;
-      if (mmt.state === "missing") {
-        add("일봉 MMT", "판정에 필요한 일봉 이력 부족");
-      } else {
-        const entryLabels = {entry: "일봉 MMT 달성", already: "일봉 MMT 시작일 충족", observed: "일봉 MMT 최초 확인"};
-        if (mmt.entry) add(entryLabels[mmt.entryKind], `${mmt.entry} · ${formatPrice(mmt.entryClose)}`);
-        else add("일봉 MMT 달성", mmt.complete ? "구간 내 미충족" : "확인 가능 기간에 미충족");
-        if (!mmt.complete) add("일봉 MMT 확인 범위", `${mmt.from} ~ ${mmt.through}`);
-      }
-      tooltip.replaceChildren(title, dates, rows);
+    const pct = value => formatChange.format(value / 100);
+    const title = document.createElement("strong");
+    title.textContent = `공세 ${alignmentLabel(phase.months, phase.return)}`;
+    const dates = document.createElement("div");
+    dates.className = "muted";
+    dates.textContent = `${phase.start} ~ ${phase.end} ET`;
+    const rows = document.createElement("dl");
+    const add = (label, value) => {
+      const row = document.createElement("div");
+      const key = document.createElement("dt"), detail = document.createElement("dd");
+      key.textContent = label;
+      detail.textContent = value;
+      row.append(key, detail);
+      rows.append(row);
+    };
+    const basis = phase.priceBasis === "daily" ? "일봉" : "주봉";
+    add(`시작 종가 → 최고가 · ${basis}`,
+      `${pct(phase.peak.return)} · ${formatPrice(phase.peak.price)} (${phase.peak.date})`);
+    add(`최대낙폭 · ${basis} 종가`, `${pct(phase.mdd.return)}${phase.mdd.return < 0
+      ? ` (${phase.mdd.from} → ${phase.mdd.to})` : ""}`);
+    if (phase.warnings?.length) add("4·13 데드크로스 · 공세 유지",
+      phase.warnings.map(mark => mark.date).join(" · "));
+    if (phase.exitReason === "cross") add("4·26 데드크로스 · 공세 종료",
+      `${phase.end} · 종료 종가 수익률 ${pct(phase.return)}`);
+    else if (phase.exitReason === "gap") add("공세 확인 범위", "이력 공백 전까지");
+    else add("공세 상태", "진행 중");
+    const mmt = phase.mmt;
+    if (mmt.state === "missing") {
+      add("일봉 MMT", "판정에 필요한 일봉 이력 부족");
+    } else {
+      const entryLabels = {entry: "일봉 MMT 달성", already: "일봉 MMT 시작일 충족", observed: "일봉 MMT 최초 확인"};
+      if (mmt.entry) add(entryLabels[mmt.entryKind], `${mmt.entry} · ${formatPrice(mmt.entryClose)}`);
+      else add("일봉 MMT 달성", mmt.complete ? "구간 내 미충족" : "확인 가능 기간에 미충족");
+      if (!mmt.complete) add("일봉 MMT 확인 범위", `${mmt.from} ~ ${mmt.through}`);
     }
+    tooltip.replaceChildren(title, dates, rows);
     tooltip.hidden = false;
     const width = tooltip.offsetWidth, height = tooltip.offsetHeight;
     const left = Math.max(4, Math.min(x + 12, host.clientWidth - width - 4));
@@ -224,14 +227,13 @@ function createWeeklyChart(find, formatPrice) {
     averages = colors.map(color => chart.addSeries(LineSeries, {
       color, lineWidth: 1, priceLineVisible: false, lastValueVisible: false,
     }));
-    const inspectPoint = event => {
+    chart.subscribeCrosshairMove(event => inspect(event.time));
+    chart.subscribeClick(event => {
       inspect(event.time);
       const point = event.point;
       if (!point) return hidePhase();
-      showPhase(byDate.get(dateKey(event.time))?.phase, plot, point.x, point.y);
-    };
-    chart.subscribeCrosshairMove(inspectPoint);
-    chart.subscribeClick(inspectPoint);
+      togglePhase(byDate.get(dateKey(event.time))?.phase, plot, point.x, point.y);
+    });
   }
 
   const compactChart = matchMedia("(max-width:550px)");
@@ -259,7 +261,8 @@ function createWeeklyChart(find, formatPrice) {
       const button = document.createElement("button");
       button.type = "button";
       button.setAttribute("aria-label", `공세 ${phase.start}부터 ${phase.end}까지 상세`);
-      button.setAttribute("aria-describedby", tooltip.id);
+      button.setAttribute("aria-controls", tooltip.id);
+      button.setAttribute("aria-expanded", "false");
       const from = position(Math.max(0, phase.range[0]) - .5);
       const to = position(phase.range[1] + .5);
       button.style.left = `${from}%`;
@@ -274,16 +277,14 @@ function createWeeklyChart(find, formatPrice) {
       gain.textContent = peakLabel(phase.peak.return);
       label.append(duration, gain);
       button.append(label);
-      const reveal = event => {
+      button.addEventListener("click", event => {
         const bounds = fallback.getBoundingClientRect(), area = button.getBoundingClientRect();
-        const usePointer = event.type === "pointerenter" || (event.type === "click" && event.detail !== 0);
+        const usePointer = event.detail !== 0;
         const x = usePointer ? event.clientX - bounds.left : area.left + area.width / 2 - bounds.left;
         const y = usePointer ? event.clientY - bounds.top : area.top - bounds.top + 8;
-        if (event.type === "click") staticAnchor = (from + to) / 200;
-        showPhase(phase, fallback, x, y);
-      };
-      for (const type of ["pointerenter", "focus", "click"]) button.addEventListener(type, reveal);
-      for (const type of ["pointerleave", "blur"]) button.addEventListener(type, hidePhase);
+        staticAnchor = (from + to) / 200;
+        togglePhase(phase, fallback, x, y, button);
+      });
       image.append(button);
     }
   }
