@@ -281,7 +281,11 @@ span.rotation-label{cursor:default}
 #sectorRanksTable button:hover,#sectorRanksTable button[aria-pressed="true"]{box-shadow:inset 0 0 0 2px var(--accent)}
 #sectorRanksTable button:focus-visible{outline-offset:-2px}
 .rank-monthly-rate{display:block;color:var(--muted);font-size:10.5px}
-#sectorRanksDetail{color:var(--fg);font-size:12px;margin:6px 0 9px}
+#sectorRanksDetailRow:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;margin:6px 0 9px}
+#sectorRanksDetailRow{font-size:12px}
+#sectorRanksMembersOpen{padding-block:4px}
+#sectorRanksMembersDialog{width:min(610px,calc(100% - 24px))}
+#sectorRanksMembersTable th{cursor:default}
 .turnover-legend{display:flex;flex-wrap:wrap;gap:5px 15px;margin:0 0 9px}
 .turnover-legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
 .turnover-up{background:var(--up)}.turnover-down{background:var(--down)}
@@ -632,7 +636,25 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
         <div id="sectorRanksChartAxis" class="rank-chart-axis" aria-hidden="true"></div>
       </div>
       <p class="rank-chart-sync sub"><span>표를 좌우로 스크롤하면 차트도 같은 날짜 구간으로 이동합니다.</span><span id="sectorRanksSyncDate"></span></p>
-      <div id="sectorRanksDetail" role="status" hidden></div>
+      <div id="sectorRanksDetailRow" hidden>
+        <span id="sectorRanksDetail" role="status"></span>
+        <button type="button" class="ib" id="sectorRanksMembersOpen" aria-haspopup="dialog"
+          aria-controls="sectorRanksMembersDialog" hidden>구성 종목·비중</button>
+      </div>
+      <dialog class="panel sector-chart-dialog" id="sectorRanksMembersDialog" aria-labelledby="sectorRanksMembersTitle">
+        <div class="sh"><div><h3 id="sectorRanksMembersTitle"></h3>
+          <div id="sectorRanksMembersMeta" class="sub" role="status"></div></div>
+          <form method="dialog"><button class="ib" autofocus>닫기</button></form>
+        </div>
+        <p id="sectorRanksMembersNote" class="sub"></p>
+        <div class="tw">
+          <table id="sectorRanksMembersTable" data-fixed-order>
+            <thead><tr><th scope="col" class="c">순서</th><th scope="col" class="l">종목</th>
+              <th scope="col">시작일 시총(억원)</th><th scope="col">비중</th></tr></thead>
+            <tbody id="sectorRanksMembersBody"></tbody>
+          </table>
+        </div>
+      </dialog>
       <div class="tw" id="sectorRanksViewport" role="region" aria-label="시점별 섹터 순위표" tabindex="0">
         <table id="sectorRanksTable" data-fixed-order aria-label="날짜별 전체 섹터 순위"></table>
       </div>
@@ -804,7 +826,7 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
 <script src="active-etf-view.js?v=3"></script>
 <script src="market-size-view.js?v=2"></script>
 <script src="sector-groups.js?v=1"></script>
-<script src="sector-rank-history.js?v=7"></script>
+<script src="sector-rank-history.js?v=8"></script>
 <script src="sector-turnover-view.js?v=1"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script>
@@ -847,7 +869,7 @@ const dataVersion=Date.now();
 function loadScript(src){return new Promise((ok,no)=>{const s=document.createElement("script");s.src=src+(src.includes("?")?"&":"?")+"v="+dataVersion;s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
 const renderActiveEtf=createActiveEtfView({loadScript,stockLink,fN,esc});
 const renderMarketSize=createMarketSizeView({loadScript,mk,css,fP,fN});
-const renderSectorRankHistory=createSectorRankHistory({loadScript,mk,css,fP,esc});
+const renderSectorRankHistory=createSectorRankHistory({loadScript,mk,css,fP,fN,esc,stockLink});
 const renderSectorTurnover=createSectorTurnoverView({loadScript,fN,esc});
 $("#latest").onclick=()=>{const url=new URL(location.href);url.hash="";url.searchParams.delete("date");url.searchParams.set("refresh",Date.now());location.replace(url.href)};
 async function init(){

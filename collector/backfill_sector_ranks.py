@@ -144,6 +144,7 @@ def publish(start, end, members, cache):
     from analyze import Panel, sector_revision
     from sector_rank_history import PREFIX, major_sector_members, write_history_file
     from sector_weighted_ranks import WeightedSectorRanks
+    from sector_rank_members import RankMemberInputs, write_rank_members
 
     indices = read_json(cache / "indices.json.gz")
     tickers = set().union(*members.values())
@@ -171,6 +172,8 @@ def publish(start, end, members, cache):
     current = json.loads(live_file.read_text().removeprefix(PREFIX).removesuffix(";"))
     history = {}
     ranks = WeightedSectorRanks(panel, members, major_members)
+    rank_members = RankMemberInputs(ranks, panel.name, members, major_members)
+    required_dates = set()
     published_dates = {path.stem for path in C.OUT_DIR.glob("????-??-??.js")}
     for i, data in enumerate(days):
         day = data["date"]
@@ -179,14 +182,18 @@ def publish(start, end, members, cache):
         if i < 20:
             raise ValueError(f"{day} 이전 KRX 가격 이력 부족")
         market = {ticker: row["m"] for ticker, row in data["stocks"].items()}
-        if day in published_dates:
-            prior_sessions = current[day][0] if day in current else 20
-            current[day] = ranks.snapshot(day, market, revision, prior_sessions)
+        live = day in published_dates
+        prior_sessions = current[day][0] if live and day in current else 20
+        snapshot = ranks.snapshot(day, market, revision, prior_sessions)
+        required_dates.update([day, *snapshot[5].values()])
+        if live:
+            current[day] = snapshot
             if prior_sessions >= 20:
                 continue
-        history[day] = ranks.snapshot(day, market, revision, 20)
+        history[day] = [20, *snapshot[1:]]
         if (i + 1) % 50 == 0:
             print(f"[과거 섹터 순위] {i+1}/{len(days)}거래일 · {day}", flush=True)
+    write_rank_members(C.OUT_DIR, revision, rank_members.catalog, rank_members.rows(required_dates))
     write_history_file(archive_file, archive_prefix, history)
     write_history_file(live_file, PREFIX, current)
     if history:

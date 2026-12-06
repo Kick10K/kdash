@@ -20,6 +20,7 @@ import config as C
 from sector_rotation import WINDOWS, rotation_stock_snapshot, rotation_windows, sector_rotation
 from sector_audit import summarize_raw_day, check_sector_flows
 from sector_rank_history import major_sector_members
+from sector_rank_members import RankMemberInputs
 from sector_weighted_ranks import WeightedSectorRanks
 
 INV = C.INVESTORS
@@ -477,7 +478,7 @@ def build(t: str) -> dict:
 
 
 def build_many(targets, *, audit=True):
-    """여러 날짜를 한 번에 계산: 원천 파일은 한 번만 읽고, 추적은 한 번만 진행 (날짜별 결과를 차례로 내보냄)"""
+    """여러 날짜를 계산할 때 원천 파일을 공유하고 날짜별 결과를 차례로 내보낸다."""
     targets = sorted(targets)
     all_dates = raw_dates()
     first = all_dates.index(targets[0]) if targets[0] in all_dates else 0
@@ -504,6 +505,7 @@ def build_many(targets, *, audit=True):
     revision = sector_revision()
     top_cache = {}
     weighted_ranks = WeightedSectorRanks(P, members_all, major_members)
+    rank_members = RankMemberInputs(weighted_ranks, P.name, members_all, major_members)
     for t in targets:
         P.cap_last = P.cap.loc[t].dropna()
         upto = P.dates.index(t) + 1
@@ -512,7 +514,9 @@ def build_many(targets, *, audit=True):
                           rotation_windows(period, daily_rotation), close)
         day = days[upto - 1]
         market = {ticker: stock["m"] for ticker, stock in day["stocks"].items()}
-        data["sector_weighted_ranks"] = weighted_ranks.snapshot(t, market, revision, min(upto - 1, 20))
+        rank = weighted_ranks.snapshot(t, market, revision, min(upto - 1, 20))
+        data["sector_weighted_ranks"] = rank
+        data["sector_rank_member_inputs"] = (rank_members.catalog, rank_members.rows([t, *rank[5].values()]))
         data["rotation_stocks"] = rotation_stock_snapshot(day, primary)
         data["sector_classification_revision"] = revision
         if day.get("provisional"):
@@ -604,7 +608,7 @@ def write_output(t: str, data: dict):
     if "sector_chart_members" in data:
         write_sector_chart_members(t, data["sector_chart_members"])
     js = json.dumps({key: value for key, value in data.items()
-                     if key not in ("rotation_stocks", "sector_chart_members", "sector_weighted_ranks")},
+                     if key not in ("rotation_stocks", "sector_chart_members", "sector_weighted_ranks", "sector_rank_member_inputs")},
                     ensure_ascii=False, separators=(",", ":"))
     # file:// 로 열어도 동작하도록 JS 로 감싼 형태로 저장
     (C.OUT_DIR / f"{t}.js").write_text(f"window.KD=window.KD||{{}};window.KD['{t}']={js};", encoding="utf-8")

@@ -1,6 +1,6 @@
 "use strict";
 
-function createSectorRankHistory({loadScript, mk, css, fP, esc}) {
+function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink}) {
   const get = id => document.getElementById("sectorRanks" + id);
   const root = get("");
   const colors = ["#bf4665", "#198577", "#7660bb", "#b5691c"];
@@ -18,6 +18,62 @@ function createSectorRankHistory({loadScript, mk, css, fP, esc}) {
   let monthEnds = new Set(), leadershipMonths = [];
   let pinnedPoint, hoverPoint, highlightedPoint, rankChart;
   const initializedLevels = new Set();
+  const memberFiles = new Map();
+  let memberSelection, memberRequest;
+  const memberDialog = get("MembersDialog");
+
+  function loadMemberFile(file) {
+    if (!memberFiles.has(file)) memberFiles.set(file, loadScript(source + "rank-members/" + file).catch(error => {
+      memberFiles.delete(file);
+      throw error;
+    }));
+    return memberFiles.get(file);
+  }
+
+  async function showMembers() {
+    if (!memberSelection) return;
+    const {column, name, mode, group} = memberSelection;
+    const {base, day, revision} = column;
+    const request = memberRequest = {};
+    const meta = get("MembersMeta"), body = get("MembersBody");
+    get("MembersTitle").textContent = name + " 구성 종목·비중";
+    get("MembersNote").textContent = mode === 0
+      ? "종합 순위에는 여러 기간이 반영됩니다. 아래 비중은 20거래일 수익률 기준입니다."
+      : "기간 시작일의 시가총액을 비중으로 사용합니다.";
+    meta.textContent = "구성 종목을 불러오는 중입니다.";
+    body.replaceChildren();
+    memberDialog.showModal();
+
+    try {
+      const startMonth = base.slice(0, 7), endMonth = day.slice(0, 7);
+      await Promise.all([...new Set(["catalog-" + revision, startMonth, endMonth])].map(
+        key => loadMemberFile(key + ".js")
+      ));
+      if (memberRequest !== request || !memberDialog.open) return;
+      const catalog = window.KD_RANK_MEMBER_CATALOGS?.[revision];
+      const months = window.KD_RANK_MEMBER_MONTHS;
+      const start = months?.[startMonth]?.[base]?.[revision];
+      const end = months?.[endMonth]?.[day]?.[revision];
+      const indices = catalog?.groups?.[group]?.[name];
+      if (!indices || !start || !end) throw new Error("Missing rank member history");
+      const rows = indices.filter(i => start[i] > 0 && Number.isFinite(end[i]))
+        .sort((a, b) => start[b] - start[a] || a - b);
+      if (rows.length < 2) throw new Error("Insufficient ranked members");
+      const total = rows.reduce((sum, i) => sum + start[i], 0);
+      meta.textContent = base + " → " + day + " · " + rows.length + "종목 · 시작일 시총 합계 " + fN(total, 1) + "억원";
+      body.innerHTML = rows.map((i, rank) => {
+        const [ticker, name] = catalog.stocks[i];
+        return '<tr><td class="c">' + (rank + 1) +
+          '</td><td class="l"><div class="nm">' + stockLink(name, ticker) + '</div><div class="code">' + esc(ticker) +
+          '</div></td><td>' + fN(start[i], 1) + '</td><td><strong>' + fP(start[i] / total * 100, 2, false) +
+          '</strong></td></tr>';
+      }).join("");
+    } catch {
+      if (memberRequest === request && memberDialog.open) meta.textContent = "선택한 구간의 구성 종목 자료를 불러오지 못했습니다.";
+    }
+  }
+
+  get("MembersOpen").addEventListener("click", showMembers);
   const levelRows = snapshot => (level === "major" ? snapshot[3] : snapshot[2]) || [];
 
   function periodKey(day, interval) {
@@ -151,13 +207,17 @@ function createSectorRankHistory({loadScript, mk, css, fP, esc}) {
     if (previousButton && previousButton !== activeButton) previousButton.setAttribute("aria-pressed", "false");
     activeButton?.setAttribute("aria-pressed", "true");
     const target = get("Detail");
-    target.hidden = !row;
+    const detailRow = get("DetailRow"), membersOpen = get("MembersOpen");
+    const mode = Number(get("Mode").value);
+    memberSelection = row && source === "data/" && column.base && /^[a-f0-9]{64}$/.test(column.revision)
+      ? {column, name: row.name, mode, group: level} : undefined;
+    detailRow.hidden = !row;
+    membersOpen.hidden = !memberSelection;
     if (!row) {
       target.textContent = "";
       return;
     }
     const prior = columns[columnIndex - 1]?.lookup.get(row.name);
-    const mode = Number(get("Mode").value);
     const delta = prior ? " · 직전 " + prior.rank + "위 → " + row.rank + "위" : "";
     const period = periods[mode];
     const metric = period
