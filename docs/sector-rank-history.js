@@ -16,6 +16,7 @@ function createSectorRankHistory({loadScript, mk, css, fP, esc}) {
   let level = "middle", selected = selections.middle;
   let history, downloaded, source, asOf, inspected, columns = [], displayed = false;
   let monthEnds = new Set(), leadershipMonths = [];
+  let pinnedPoint, hoverPoint, highlightedPoint, rankChart;
   const initializedLevels = new Set();
   const levelRows = snapshot => (level === "major" ? snapshot[3] : snapshot[2]) || [];
 
@@ -143,6 +144,12 @@ function createSectorRankHistory({loadScript, mk, css, fP, esc}) {
     const columnIndex = columns.findIndex(column => column.day === inspected?.day);
     const column = columns[columnIndex] || columns.at(-1);
     const row = column?.lookup.get(inspected?.name);
+    const table = get("Table");
+    const previousButton = table.querySelector('[aria-pressed="true"]');
+    const activeButton = row && columnIndex >= 0
+      ? table.rows[row.rank]?.cells[columnIndex + 1]?.querySelector("button") : undefined;
+    if (previousButton && previousButton !== activeButton) previousButton.setAttribute("aria-pressed", "false");
+    activeButton?.setAttribute("aria-pressed", "true");
     const target = get("Detail");
     target.hidden = !row;
     if (!row) {
@@ -163,6 +170,98 @@ function createSectorRankHistory({loadScript, mk, css, fP, esc}) {
       delta + " · " + metric;
   }
 
+  function visiblePoint() {
+    return hoverPoint || pinnedPoint;
+  }
+
+  function revealTable(index, rowIndex) {
+    const viewport = get("Viewport"), table = get("Table");
+    const head = table.rows[0].cells[index + 1];
+    const viewportRect = viewport.getBoundingClientRect();
+    const cellRect = head.getBoundingClientRect();
+    const visibleLeft = viewportRect.left + table.rows[0].cells[0].offsetWidth;
+    const visibleRight = viewportRect.left + viewport.clientWidth;
+    if (cellRect.left < visibleLeft) viewport.scrollLeft -= visibleLeft - cellRect.left;
+    else if (cellRect.right > visibleRight) viewport.scrollLeft += cellRect.right - visibleRight;
+    if (rowIndex === undefined) return;
+    const row = table.rows[rowIndex];
+    const rowRect = row?.getBoundingClientRect();
+    if (!rowRect) return;
+    const visibleTop = viewportRect.top + head.offsetHeight;
+    const visibleBottom = viewportRect.top + viewport.clientHeight;
+    if (rowRect.top < visibleTop) viewport.scrollTop -= visibleTop - rowRect.top;
+    else if (rowRect.bottom > visibleBottom) viewport.scrollTop += rowRect.bottom - visibleBottom;
+  }
+
+  function syncPoint(reveal = false, revealRank = false) {
+    const point = visiblePoint();
+    const index = columns.findIndex(column => column.day === point?.day);
+    const table = get("Table");
+    const column = columns[index];
+    const row = column?.lookup.get(point?.name);
+    const key = index < 0 ? "" : index + ":" + (row?.rank || "");
+    if (key !== highlightedPoint) {
+      for (const cell of table.querySelectorAll(".rank-active-date,.rank-active-cell,.rank-active-series"))
+        cell.classList.remove("rank-active-date", "rank-active-cell", "rank-active-series");
+      if (column) {
+        for (const line of table.rows) line.cells[index + 1]?.classList.add("rank-active-date");
+        for (const name of selected.keys()) {
+          const rank = column.lookup.get(name)?.rank;
+          if (rank) table.rows[rank]?.cells[index + 1]?.classList.add("rank-active-series");
+        }
+        if (row) table.rows[row.rank]?.cells[index + 1]?.classList.add("rank-active-cell");
+      }
+      highlightedPoint = key;
+      const sync = get("SyncDate");
+      sync.textContent = column ? column.day + (row ? " · " + row.name + " " + row.rank + "위" : "") : "";
+      rankChart?.draw();
+    }
+    if (column && reveal) revealTable(index, revealRank ? row?.rank : undefined);
+  }
+
+  function chartPoint(event, chart, name) {
+    const index = chart.scales.x.getValueForPixel(event.x);
+    return columns[index] ? {day: columns[index].day, name} : undefined;
+  }
+
+  const rankCursor = {
+    id: "sectorRankCursor",
+    afterDatasetsDraw(chart) {
+      const point = visiblePoint();
+      const index = columns.findIndex(column => column.day === point?.day);
+      if (index < 0) return;
+      const {ctx, chartArea, scales} = chart;
+      const x = scales.x.getPixelForValue(index);
+      ctx.save();
+      ctx.strokeStyle = css("--accent");
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(x, chartArea.top);
+      ctx.lineTo(x, chartArea.bottom);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      chart.data.datasets.forEach((dataset, datasetIndex) => {
+        if (point.name && point.name !== dataset.label) return;
+        const y = scales.y.getPixelForValue(dataset.data[index]);
+        if (dataset.data[index] == null || !Number.isFinite(y)) return;
+        ctx.beginPath();
+        ctx.arc(x, y, 5, 0, 2 * Math.PI);
+        ctx.fillStyle = dataset.borderColor;
+        ctx.fill();
+        ctx.strokeStyle = css("--panel");
+        ctx.stroke();
+      });
+      ctx.restore();
+    },
+    afterEvent(_chart, args) {
+      if (args.event.type !== "mouseout" && args.inChartArea) return;
+      if (!hoverPoint || args.replay) return;
+      hoverPoint = undefined;
+      syncPoint();
+    },
+  };
+
   function renderSelection(summary = moves()) {
     const maxRank = Math.max(...columns.map(column => column.ranked.length));
     get("Selections").innerHTML = [...selected].map(([name]) =>
@@ -171,25 +270,44 @@ function createSectorRankHistory({loadScript, mk, css, fP, esc}) {
     ).join("");
     get("ChartFrame").hidden = !window.Chart || !selected.size || columns.length < 2;
     if (window.Chart) {
-      mk("sectorRanksChart", {type: "line", data: {
+      mk("sectorRanksChart", {type: "line", plugins: [rankCursor], data: {
         labels: columns.map(column => dateLabel(column.day)),
         datasets: [...selected].map(([name, color]) => ({
           label: name, data: columns.map(column => column.lookup.get(name)?.rank ?? null),
           borderColor: color, backgroundColor: color, pointRadius: columns.length > 20 ? 2 : 3,
-          borderWidth: 2, spanGaps: false,
+          borderWidth: 2, pointHitRadius: 7, spanGaps: false,
         })),
       }, options: {responsive: true, maintainAspectRatio: false, animation: false,
         interaction: {mode: "index", intersect: false},
+        onHover(event, _active, chart) {
+          const point = chartPoint(event, chart);
+          if (!point || (point.day === hoverPoint?.day && !hoverPoint.name)) return;
+          hoverPoint = point;
+          syncPoint(true);
+        },
+        onClick(event, _active, chart) {
+          const hits = chart.getElementsAtEventForMode(event, "nearest", {intersect: true}, false);
+          const name = hits.length ? chart.data.datasets[hits[0].datasetIndex].label : undefined;
+          const point = chartPoint(event, chart, name);
+          if (!point) return;
+          pinnedPoint = point;
+          hoverPoint = undefined;
+          inspected = name ? point : undefined;
+          syncPoint(true, true);
+          details();
+        },
         plugins: {legend: {display: false}, tooltip: {callbacks: {label: item => item.dataset.label + " " + item.raw + "위"}}},
         scales: {x: {grid: {display: false}, ticks: {maxTicksLimit: 9, maxRotation: 0, color: css("--muted")}},
           y: {reverse: true, min: 1, max: Math.max(2, maxRank), grid: {color: css("--line")},
             ticks: {precision: 0, color: css("--muted"), callback: value => value + "위"}}},
       }});
+      rankChart = window.Chart.getChart(get("Chart"));
     }
     const table = get("Table");
     const periodMode = Boolean(periods[get("Mode").value]);
     table.innerHTML = '<thead><tr><th scope="col">순위</th>' +
-      columns.map(column => '<th scope="col" title="' + column.day + '">' + dateLabel(column.day) + '</th>').join("") +
+      columns.map(column => '<th scope="col"><button type="button" data-rank-day="' + column.day +
+        '" aria-label="차트에서 ' + column.day + ' 표시">' + dateLabel(column.day) + '</button></th>').join("") +
       '</tr></thead><tbody>' + Array.from({length: maxRank}, (_, i) =>
         '<tr' + (i < 5 ? ' class="rank-top"' : '') + '><th scope="row">' + (i + 1) + '위</th>' +
         columns.map(column => {
@@ -204,6 +322,8 @@ function createSectorRankHistory({loadScript, mk, css, fP, esc}) {
             esc(row.name) + value + '</button></td>';
         }).join("") + '</tr>'
       ).join("") + '</tbody>';
+    highlightedPoint = undefined;
+    syncPoint();
     summaries(summary);
     details();
   }
@@ -225,6 +345,8 @@ function createSectorRankHistory({loadScript, mk, css, fP, esc}) {
     for (const [day, snapshot] of available) byPeriod.set(periodKey(day, interval), [day, snapshot]);
     const included = [...byPeriod.values()].slice(-sizeLimit[interval]);
     columns = included.map(([day, snapshot]) => rankColumn(day, snapshot, mode));
+    hoverPoint = undefined;
+    if (!columns.some(column => column.day === pinnedPoint?.day)) pinnedPoint = undefined;
     leadershipMonths = interval === "month" && period
       ? columns.filter(column => monthEnds.has(column.day)).slice(-3) : [];
     const first = columns[0], latest = columns.at(-1);
@@ -249,10 +371,20 @@ function createSectorRankHistory({loadScript, mk, css, fP, esc}) {
       initializedLevels.add(level);
     }
     renderSelection(summary);
-    get("Viewport").scrollLeft = get("Viewport").scrollWidth;
+    if (pinnedPoint) syncPoint(true);
+    else get("Viewport").scrollLeft = get("Viewport").scrollWidth;
   }
 
   root.addEventListener("click", event => {
+    const dateButton = event.target.closest("button[data-rank-day]");
+    if (dateButton) {
+      pinnedPoint = {day: dateButton.dataset.rankDay};
+      hoverPoint = undefined;
+      inspected = undefined;
+      syncPoint(true);
+      details();
+      return;
+    }
     const button = event.target.closest("button[data-sector],button[data-remove]");
     if (!button || !columns.length) return;
     const name = button.dataset.sector || button.dataset.remove;
@@ -260,6 +392,8 @@ function createSectorRankHistory({loadScript, mk, css, fP, esc}) {
     if (!day) day = columns.at(-1).day;
     const viewport = get("Viewport"), scroll = [viewport.scrollLeft, viewport.scrollTop];
     const sameCell = inspected?.name === name && inspected.day === day;
+    hoverPoint = undefined;
+    if (!button.dataset.remove) pinnedPoint = {day, name};
     if (button.dataset.remove || sameCell) {
       select(name, true);
     } else {
@@ -268,6 +402,7 @@ function createSectorRankHistory({loadScript, mk, css, fP, esc}) {
     }
     renderSelection();
     [viewport.scrollLeft, viewport.scrollTop] = scroll;
+    if (!button.dataset.remove) syncPoint(true);
     const exact = [...root.querySelectorAll("button[data-sector]")].find(item =>
       item.dataset.sector === name && item.dataset.day === button.dataset.day);
     (exact || get("Add")).focus({preventScroll: true});
@@ -297,8 +432,10 @@ function createSectorRankHistory({loadScript, mk, css, fP, esc}) {
     if (!event.target.value || !columns.length) return;
     const name = event.target.value;
     select(name);
-    inspected = {name, day: columns.at(-1).day};
+    inspected = pinnedPoint = {name, day: columns.at(-1).day};
+    hoverPoint = undefined;
     renderSelection();
+    syncPoint(true);
     event.target.value = "";
   });
 
@@ -345,7 +482,10 @@ function createSectorRankHistory({loadScript, mk, css, fP, esc}) {
     displayed = true;
   }
   return (day, path) => {
-    if (asOf !== day) get("Date").value = "";
+    if (asOf !== day) {
+      get("Date").value = "";
+      hoverPoint = pinnedPoint = undefined;
+    }
     asOf = day;
     source = path;
     if (displayed || location.hash === "#sectorRanks") show();

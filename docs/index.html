@@ -253,6 +253,12 @@ span.rotation-label{cursor:default}
 .rank-tracked{background:color-mix(in srgb,var(--rank-color) 23%,var(--panel))!important}
 .rank-selections .rank-tracked{border-color:var(--rank-color)}
 .rank-chart-frame{height:245px;margin:9px 0}
+.rank-chart-sync{display:flex;gap:6px 12px;justify-content:space-between;flex-wrap:wrap;margin:3px 0;font-size:12px}
+#sectorRanksSyncDate{font-weight:700;color:var(--accent);white-space:nowrap}
+#sectorRanksTable .rank-active-date{background-color:var(--accent-soft);border-inline-color:var(--accent)}
+#sectorRanksTable thead .rank-active-date{color:var(--accent)}
+#sectorRanksTable .rank-active-series button{box-shadow:inset 0 0 0 1px var(--rank-color)}
+#sectorRanksTable .rank-active-cell button{box-shadow:inset 0 0 0 2px var(--accent)}
 #sectorRanksViewport{max-height:525px;max-height:min(63dvh,525px);overflow:auto}
 #sectorRanksTable{width:max-content;min-width:100%;border-collapse:separate;border-spacing:0}
 #sectorRanksTable th{cursor:default}
@@ -603,6 +609,7 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
       <div class="rank-chart-frame" id="sectorRanksChartFrame" hidden>
         <canvas id="sectorRanksChart" role="img" aria-label="선택 섹터의 시점별 순위 추이"></canvas>
       </div>
+      <p class="rank-chart-sync sub"><span>차트에 마우스를 올리거나 표의 날짜를 눌러 같은 시점을 확인하세요.</span><span id="sectorRanksSyncDate"></span></p>
       <div id="sectorRanksDetail" role="status" hidden></div>
       <div class="tw" id="sectorRanksViewport" role="region" aria-label="시점별 섹터 순위표" tabindex="0">
         <table id="sectorRanksTable" data-fixed-order aria-label="날짜별 전체 섹터 순위"></table>
@@ -774,7 +781,7 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
 <script src="active-etf-view.js?v=3"></script>
 <script src="market-size-view.js?v=2"></script>
 <script src="sector-groups.js?v=1"></script>
-<script src="sector-rank-history.js?v=5"></script>
+<script src="sector-rank-history.js?v=6"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script>
 (function(){
