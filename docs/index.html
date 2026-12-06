@@ -238,6 +238,43 @@ span.rotation-label{cursor:default}
 .rotation details .tw{margin-top:6px}
 .rotation th{cursor:default}
 @media (max-width:370px){.rotation-label{font-size:11px}.rotation th,.rotation td{padding-inline:5px}}
+#sectorRanks{scroll-margin-top:145px}
+#sectorRanksComparison{margin:0}
+.rank-controls,.rank-selections{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.rank-controls select,.rank-selections select,.rank-controls input{max-width:100%}
+.rank-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:10px 0 14px}
+.rank-summary section{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px;min-width:0}
+.rank-summary ul{list-style:none;margin:5px 0 0;padding:0}
+.rank-summary button{display:flex;justify-content:space-between;gap:4px 10px;flex-wrap:wrap;width:100%;text-align:left;
+  padding:4px 5px;border:0;border-radius:4px;background:transparent;cursor:pointer}
+.rank-summary button:hover{background:var(--accent-soft)}
+.rank-summary button span{color:var(--muted);white-space:nowrap}
+.rank-selections{margin:8px 0}
+.rank-tracked{background:color-mix(in srgb,var(--rank-color) 23%,var(--panel))!important}
+.rank-selections .rank-tracked{border-color:var(--rank-color)}
+.rank-chart-frame{height:245px;margin:9px 0}
+#sectorRanksViewport{max-height:525px;max-height:min(63dvh,525px);overflow:auto}
+#sectorRanksTable{width:max-content;min-width:100%;border-collapse:separate;border-spacing:0}
+#sectorRanksTable th{cursor:default}
+#sectorRanksTable thead th{position:sticky;top:0;z-index:2;background:var(--panel2)}
+#sectorRanksTable th:first-child{position:sticky;left:0;z-index:1;background:var(--panel2);min-width:53px}
+#sectorRanksTable thead th:first-child{z-index:3}
+#sectorRanksTable th,#sectorRanksTable td{text-align:center;border-right:1px solid var(--line)}
+#sectorRanksTable td{padding:0;min-width:104px}
+#sectorRanksTable .rank-top td:not(.rank-tracked){background:var(--panel2)}
+#sectorRanksTable .rank-top:nth-child(5)>*{border-bottom:2px solid var(--accent)}
+#sectorRanksTable button{width:100%;height:100%;padding:5px 8px;background:none;border:0;white-space:nowrap;cursor:pointer}
+#sectorRanksTable button:hover,#sectorRanksTable button[aria-pressed="true"]{box-shadow:inset 0 0 0 2px var(--accent)}
+#sectorRanksTable button:focus-visible{outline-offset:-2px}
+#sectorRanksDetail{color:var(--fg);font-size:12px;margin:6px 0 9px}
+@media(max-width:600px){
+  #sectorRanks{scroll-margin-top:185px}
+  .rank-summary{grid-template-columns:1fr;gap:6px}
+  .rank-summary section{padding:7px 9px}
+  .rank-summary ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px 8px}
+  .rank-summary button{font-size:12px}
+  .rank-chart-frame{height:180px}
+}
 .slot{cursor:pointer;border:1px solid var(--line);transition:border-color .15s}
 .slot.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
 .slot .lab{font-size:11px;font-weight:700;color:var(--accent)}
@@ -265,7 +302,7 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
       <button class="ib" id="latest" aria-label="최신 데이터 불러오기">최신 데이터</button>
     </div>
     <nav class="tabs" id="tabs">
-      <a href="#market">시장·자금</a><a href="#sector">섹터</a><a href="#flow">수급</a><a href="#track">추적</a>
+      <a href="#market">시장·자금</a><a href="#sector">섹터</a><a href="#sectorRanks">섹터 순위 변화</a><a href="#flow">수급</a><a href="#track">추적</a>
     </nav>
   </div>
 </header>
@@ -535,6 +572,46 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
     </div>
   </section>
 
+  <section class="sec" id="sectorRanks" aria-labelledby="sectorRanksTitle">
+    <div class="sh"><div><h2 id="sectorRanksTitle">섹터 순위 변화</h2><div class="sub" id="sectorRanksMeta" role="status"></div></div>
+      <div class="rank-controls">
+        <select class="ib" id="sectorRanksInterval" aria-label="순위 표의 시간 간격">
+          <option value="month">월간 · 3년</option><option value="week">주간 · 최근 26주</option><option value="day">일간 · 최근 25거래일</option>
+        </select>
+        <select class="ib" id="sectorRanksMode" aria-label="섹터 순위 기준">
+          <option value="0">종합 순위</option><option value="1">5거래일 초과수익</option><option value="2">20거래일 초과수익</option>
+        </select>
+        <label class="sub">조회일 <input class="ib" type="date" id="sectorRanksDate" aria-label="섹터 순위 조회일"></label>
+      </div>
+    </div>
+    <div class="panel" id="sectorRanksContent" hidden>
+      <p class="sub" id="sectorRanksComparison"></p>
+      <div class="rank-summary">
+        <section><h3>하위권 반등</h3><ul id="sectorRanksRise"></ul></section>
+        <section><h3>상위 5위 점유</h3><ul id="sectorRanksTop"></ul></section>
+        <section><h3>상위권 이탈</h3><ul id="sectorRanksFall"></ul></section>
+      </div>
+      <div class="rank-controls">
+        <select class="ib" id="sectorRanksAdd" aria-label="섹터 경로 추가"><option value="">섹터 경로 추가</option></select>
+        <div class="rank-selections" id="sectorRanksSelections" aria-label="선택한 섹터 경로"></div>
+      </div>
+      <div class="rank-chart-frame" id="sectorRanksChartFrame" hidden>
+        <canvas id="sectorRanksChart" role="img" aria-label="선택 섹터의 시점별 순위 추이"></canvas>
+      </div>
+      <div id="sectorRanksDetail" role="status" hidden></div>
+      <div class="tw" id="sectorRanksViewport" role="region" aria-label="시점별 섹터 순위표" tabindex="0">
+        <table id="sectorRanksTable" data-fixed-order aria-label="날짜별 전체 섹터 순위"></table>
+      </div>
+      <details class="crit">
+        <summary>순위와 색상 기준</summary>
+        <p>열은 해당 주·월의 마지막 저장 거래일입니다. 조회일을 고르면 해당 날짜까지의 순위만 표시합니다. 날짜를 비우면 대시보드 기준일을 사용합니다. 순위표에서 섹터를 누르면 같은 섹터의 경로가 차트와 표에 같은 색으로 표시됩니다. 최대 4개까지 비교할 수 있습니다.</p>
+        <p>종합 순위는 기존 섹터 순위·패턴과 같습니다. 20·5·3거래일 시장 대비 초과수익의 섹터 내 백분위에 각각 35%·30%·15%, 상승확산 백분위에 20%를 반영합니다. 초과수익 순위는 대표주 동일가중 수익률에서 해당 비교지수의 같은 기간 수익률을 뺀 값으로 정렬합니다.</p>
+        <p>하위권 반등은 두 시점 전 하위 25%에서 현재까지 5계단 이상 오른 경우입니다. 상위권 이탈은 두 시점 전 5위 안에 있다가 현재 5위 밖으로 내려간 경우입니다. 상위 5위 점유에는 현재 상위 5개 섹터가 최근 최대 5개 시점의 상위 5위에 들어간 횟수를 표시합니다.</p>
+        <p>과거 복원분은 2026년 12월 작업 당시 kdash의 섹터 분류표를 KRX 과거 시세에 적용하고, 각 거래일 시가총액 상위 최대 12종목을 뽑아 계산합니다. 과거에만 상장됐거나 지금 분류표에 없는 종목은 반영되지 않을 수 있습니다. 순위는 가격 기준 상대강도를 보여줍니다. <a href="https://github.com/FinanceData/marcap" target="_blank" rel="noopener noreferrer">KRX 과거 시세 보관 자료</a></p>
+      </details>
+    </div>
+  </section>
+
   <!-- ================= 수급 ================= -->
   <section class="sec" id="flow">
     <section class="panel" id="activeEtf" aria-labelledby="activeEtfTitle">
@@ -689,6 +766,7 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
 <script src="stock-link.js?v=2"></script>
 <script src="active-etf-view.js?v=3"></script>
 <script src="market-size-view.js?v=2"></script>
+<script src="sector-rank-history.js?v=1"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script>
 (function(){
@@ -715,6 +793,7 @@ const dataVersion=Date.now();
 function loadScript(src){return new Promise((ok,no)=>{const s=document.createElement("script");s.src=src+(src.includes("?")?"&":"?")+"v="+dataVersion;s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
 const renderActiveEtf=createActiveEtfView({loadScript,stockLink,fN,esc});
 const renderMarketSize=createMarketSizeView({loadScript,mk,css,fP,fN});
+const renderSectorRankHistory=createSectorRankHistory({loadScript,mk,css,fP,esc});
 $("#latest").onclick=()=>{const url=new URL(location.href);url.hash="";url.searchParams.set("refresh",Date.now());location.replace(url.href)};
 async function init(){
   try{await loadScript("data/dates.js")}catch(e){}
@@ -733,7 +812,9 @@ async function init(){
   const first=want?want.replace(/(\d{4})(\d{2})(\d{2})/,"$1-$2-$3"):st.dates[st.dates.length-1];
   sel.onchange=()=>go(sel.value);
   $("#prev").onclick=()=>step(-1);$("#next").onclick=()=>step(1);
-  go(st.dates.includes(first)?first:st.dates[st.dates.length-1]);
+  const jumpToRank=location.hash==="#sectorRanks";
+  await go(st.dates.includes(first)?first:st.dates[st.dates.length-1]);
+  if(jumpToRank)$("#sectorRanks").scrollIntoView();
 }
 function step(k){const i=st.dates.indexOf(st.date)+k;if(i>=0&&i<st.dates.length)go(st.dates[i])}
 async function go(d){
@@ -785,8 +866,9 @@ function render(){
     ?`생성 ${D.generated} · 저장 ${D.n_days_stored}거래일`
     :`과거 자료 ${D.date} · 최신 거래일 ${latestDate}`;
   $("#provisionalNotice").hidden=!D.provisional;
-  const dateHash=D.date===st.dates[st.dates.length-1]?"":"#d"+D.date.replace(/-/g,"");
+  const dateHash=D.date===latestDate ? (location.hash==="#sectorRanks" ? location.hash : "") : "#d"+D.date.replace(/-/g,"");
   history.replaceState(null,"",location.pathname+location.search+dateHash);
+  renderSectorRankHistory(st.date,st.src);
   renderMarket();renderMarketSize(st.date,st.src);renderMarketBreadth();renderMarketFlowTrends();renderEtfTrends();renderSectors();renderBreadthSignals();renderSectorJointFlow();renderSectorRotation();renderActiveEtf(st.date,st.dates,st.src);renderSim();renderLists();renderStreaks();renderTrack();renderBT();renderOv();applySorts();
 }
 
@@ -2036,17 +2118,17 @@ function sortTable(tb,col,dir){
 }
 function applySorts(){addGrips();Object.entries(sorts).forEach(([id,s])=>{const tb=document.getElementById(id);if(tb)sortTable(tb,s.col,s.dir)})}
 document.addEventListener("click",e=>{
-  const th=e.target.closest("th");if(!th)return;const tb=th.closest("table");if(!tb||!tb.id)return;
+  const th=e.target.closest("th");if(!th)return;const tb=th.closest("table");if(!tb||!tb.id||tb.hasAttribute("data-fixed-order"))return;
   const col=th.cellIndex,cur=sorts[tb.id];
   const dir=cur&&cur.col===col?-cur.dir:-1;
   sorts[tb.id]={col,dir};sortTable(tb,col,dir);
 });
 
 /* nav highlight */
-const secs=["market","sector","flow","track"];
+const secs=["market","sector","sectorRanks","flow","track"];
 addEventListener("scroll",()=>{let cur=secs[0];secs.forEach(id=>{const el=document.getElementById(id);if(el.getBoundingClientRect().top<120)cur=id});
   document.querySelectorAll("#tabs a").forEach(a=>a.classList.toggle("on",a.getAttribute("href")==="#"+cur))},{passive:true});
-document.querySelectorAll('#tabs a[href^="#"]').forEach(a=>a.addEventListener("click",e=>{e.preventDefault();document.getElementById(a.getAttribute("href").slice(1)).scrollIntoView({behavior:"smooth"})}));
+document.querySelectorAll('#tabs a[href^="#"]').forEach(a=>a.addEventListener("click",e=>{e.preventDefault();const section=document.getElementById(a.getAttribute("href").slice(1));if(section.id==="sectorRanks"&&st.date===st.dates.at(-1))history.replaceState(null,"","#sectorRanks");else if(location.hash==="#sectorRanks")history.replaceState(null,"",location.pathname+location.search);section.scrollIntoView({behavior:"smooth"})}));
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change",()=>st.D&&render());
 new MutationObserver(()=>st.D&&render()).observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
 

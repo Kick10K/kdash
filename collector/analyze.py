@@ -326,9 +326,10 @@ def sector_card_members(P: Panel, t: str, sectors: list, members_all: dict) -> d
     return result
 
 
-def sector_analysis(P: Panel, t: str, members_all: dict, top_sets_by_day: dict):
+def sector_rank_rows(P: Panel, t: str, members_all: dict, lookback=None):
     upto = P.dates.index(t)
-    dates = P.dates[: upto + 1]
+    first = max(0, upto + 1 - lookback) if lookback else 0
+    dates = P.dates[first: upto + 1]
     mret = {m: P.index[m].loc[dates].pct_change().fillna(0) * 100 for m in ("KOSPI", "KOSDAQ")}
     out = []
     series = {}
@@ -377,7 +378,7 @@ def sector_analysis(P: Panel, t: str, members_all: dict, top_sets_by_day: dict):
             "members": [{"t": m, "n": P.name.get(m), "r5": r2(_cum(P.ret.loc[dates, m], 5))} for m in mem],
         })
     if not out:
-        return [], {}, {}
+        return [], {}
     df = pd.DataFrame([{"s": o["sector"], "e20": o["ex"]["20"], "e5": o["ex"]["5"], "e3": o["ex"]["3"],
                         "b": o["breadth"]} for o in out]).set_index("s")
     score = (df["e20"].rank(pct=True) * .35 + df["e5"].rank(pct=True) * .30 +
@@ -387,6 +388,14 @@ def sector_analysis(P: Panel, t: str, members_all: dict, top_sets_by_day: dict):
     out.sort(key=lambda o: -o["score"])
     for i, o in enumerate(out, 1):
         o["rank"] = i
+    return out, series
+
+
+def sector_analysis(P: Panel, t: str, members_all: dict, top_sets_by_day: dict):
+    out, series = sector_rank_rows(P, t, members_all)
+    if not out:
+        return [], {}, {}
+    dates = P.dates[:P.dates.index(t) + 1]
     bubble = {str(w): sector_bubble(P, dates, members_all, top_sets_by_day, w, out) for w in C.BUBBLE_WINDOWS}
     return out, series, bubble
 

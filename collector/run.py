@@ -195,6 +195,7 @@ def main():
     if todo:
         import time
         from market_breadth import sector_breadth_counts, update_market_breadth
+        from sector_rank_history import rank_snapshot, write_rank_history
 
         # 5·20거래일 상세도 같은 분류를 쓰도록 분류 변경 시 공개 이력을 함께 재계산한다.
         if not a.sample and not a.rebuild:
@@ -205,11 +206,14 @@ def main():
                 todo = sorted(stored)
                 print("[섹터 분류] 분류표 변경으로 저장 거래일 전체 재계산")
         t0 = time.time()
-        breadth_by_date = {}
+        breadth_by_date, rank_history = {}, {}
+        stored_indices = {day: i for i, day in enumerate(sorted(stored))}
         for d, data in build_many(todo, audit=not a.sample):
             write_output(d, data)
             breadth_by_date[d] = sector_breadth_counts(data["sectors"])
+            rank_history[d] = rank_snapshot(data, min(stored_indices[d], 20))
             print(f"[계산] {d} 완료")
+        write_rank_history(C.OUT_DIR, rank_history)
         print(f"[계산] {len(todo)}일 · {time.time() - t0:.0f}초")
         if not (a.sample or a.funds_only):
             try:
