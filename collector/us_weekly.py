@@ -168,8 +168,7 @@ def read_history(ticker, session, today, cache_only):
     path = CACHE_DIR / f"{ticker}.ndjson"
     if not cache_only:
         try:
-            use_archive = ticker in THEME_BY_TICKER and (HISTORY_DIR / f"{ticker}.json").exists()
-            return update_bars(session, ticker, path, today, recent_only=use_archive)
+            return update_bars(session, ticker, path, today)
         except (OSError, ValueError, KeyError, requests.RequestException) as error:
             print(f"[미국 주봉] {ticker} 조회 실패: {error}")
     return read_bars(path.read_text(encoding="utf-8"), ticker) if path.exists() else {}

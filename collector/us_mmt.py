@@ -43,7 +43,10 @@ RULES = (
 )
 # State Street's 2025-11-20 share split notice. Ratios are new shares / old shares.
 SPLITS = {ticker: (("2025-12-05", 2),) for ticker in ("XLK", "XLY", "XLE", "XLU", "XLB")}
+# State Street's 2020 reverse splits for the two oil and gas ETFs.
+SPLITS.update({"XES": (("2020-03-30", 0.1),), "XOP": (("2020-03-30", 0.25),)})
 SESSION_COUNT = 252
+DAILY_HISTORY_WEEKS = 380
 NY = ZoneInfo("America/New_York")
 CACHE_DIR = C.ROOT / "work" / "us-mmt"
 OUT_DIR = C.OUT_DIR / "us-mmt"
@@ -66,12 +69,12 @@ def read_bars(text: str, ticker: str) -> dict:
     return bars
 
 
-def update_bars(session: requests.Session, ticker: str, path: Path, today: dt.date, *, recent_only=False) -> dict:
+def update_bars(session: requests.Session, ticker: str, path: Path, today: dt.date) -> dict:
     cached = read_bars(path.read_text(), ticker) if path.exists() else {}
     # The undated sample has 100 sessions and can refresh an existing history.
     # Keyless dated history has its own one-per-30-second limit.
     cache_is_current = len(cached) >= 451 and max(cached) >= (today - dt.timedelta(days=120)).isoformat()
-    params = {} if recent_only or cache_is_current else {
+    params = {} if cache_is_current else {
         "start": (today - dt.timedelta(days=729)).isoformat(), "end": today.isoformat(), "limit": 1000,
     }
     for attempt in range(3):
@@ -98,7 +101,7 @@ def update_bars(session: requests.Session, ticker: str, path: Path, today: dt.da
         raise ValueError(f"과거 이력 부족 ({len(incoming)}거래일)")
     cached.update(incoming)
     # Keep raw bars in the local cache only. The public snapshot contains scores and chart images.
-    cutoff = (today - dt.timedelta(weeks=320)).isoformat()
+    cutoff = (today - dt.timedelta(weeks=DAILY_HISTORY_WEEKS)).isoformat()
     cached = {day: bar for day, bar in sorted(cached.items()) if day >= cutoff}
     temp = path.with_suffix(".tmp")
     temp.write_text("\n".join(
