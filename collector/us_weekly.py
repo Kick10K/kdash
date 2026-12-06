@@ -138,9 +138,9 @@ def metrics(rows, dates):
 
 def chart_points(rows, dates, count):
     points = []
-    bands = []
-    for i in range(len(dates) - count, len(dates)):
-        day = dates[i]
+    runs = []
+    first_visible = len(dates) - count
+    for i, day in enumerate(dates):
         means = []
         for period in PERIODS:
             window = dates[max(0, i + 1 - period):i + 1]
@@ -148,13 +148,18 @@ def chart_points(rows, dates, count):
                 len(window) == period and all(d in rows for d in window)) else None
             means.append(mean)
         if all(mean is not None for mean in means) and pair_score(means) == 6:
-            index = len(points)
-            if bands and bands[-1][1] == index - 1:
-                bands[-1][1] = index
+            if runs and runs[-1][1] == i - 1:
+                runs[-1][1] = i
             else:
-                bands.append([index, index])
-        points.append([day, *rows.get(day, (None,) * 4),
-                       *(round(mean, 4) if mean is not None else None for mean in means)])
+                runs.append([i, i])
+        if i >= first_visible:
+            points.append([day, *rows.get(day, (None,) * 4),
+                           *(round(mean, 4) if mean is not None else None for mean in means)])
+    bands = [
+        [start - first_visible, end - first_visible, round((end - start + 1) * 12 / 52, 1),
+         round((rows[dates[end]][3] / rows[dates[start]][3] - 1) * 100, 1)]
+        for start, end in runs if end >= first_visible
+    ]
     return points, bands
 
 
@@ -230,7 +235,7 @@ def publish_snapshot(histories, weeks, as_of, output, *, local=False):
                     fund["age"] = alignment_age(rows, dates, weeks)
                 first = dates.index(min(rows))
                 fund["chartWeeks"] = min(CHART_WEEKS, len(dates)-first)
-                chart_dates = dates[max(first, len(dates)-CHART_WEEKS-max(PERIODS)+1):]
+                chart_dates = dates[first:]
                 points, bands = chart_points(rows, chart_dates, fund["chartWeeks"])
                 fund["from"] = chart_dates[-fund["chartWeeks"]]
                 fund["chart"] = f"{ticker}.png"

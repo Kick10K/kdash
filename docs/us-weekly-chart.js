@@ -13,18 +13,67 @@ function createWeeklyChart(find, formatPrice) {
   let chart, candle, averages, byDate, latest, inspected, count, request = 0;
   let alignmentBands = [];
 
-  function attachAlignmentBands(color) {
+  function alignmentLabel(months, change) {
+    const direction = change > 0 ? "상승" : change < 0 ? "하락" : "보합";
+    return `${months.toFixed(1)}개월(${Math.abs(change).toFixed(1)}%${direction})`;
+  }
+
+  function attachAlignmentBands(fill, ink, fontFamily) {
     const scale = chart.timeScale();
     const renderer = {
       draw(target) {
         if (!alignmentBands.length) return;
         const halfBar = (scale.logicalToCoordinate(1) - scale.logicalToCoordinate(0)) / 2;
         target.useMediaCoordinateSpace(({context, mediaSize}) => {
-          context.fillStyle = color;
-          for (const [start, end] of alignmentBands) {
-            const left = Math.max(0, scale.logicalToCoordinate(start) - halfBar);
-            const right = Math.min(mediaSize.width, scale.logicalToCoordinate(end) + halfBar);
-            if (right > left) context.fillRect(left, 0, right - left, mediaSize.height);
+          context.font = `600 11px ${fontFamily}`;
+          context.textAlign = "center";
+          context.textBaseline = "middle";
+          context.strokeStyle = ink;
+          context.fillStyle = fill;
+          const visible = [];
+          for (const [start, end, months, change] of alignmentBands) {
+            const from = scale.logicalToCoordinate(start) - halfBar;
+            const to = scale.logicalToCoordinate(end) + halfBar;
+            const left = Math.max(0, from), right = Math.min(mediaSize.width, to);
+            if (right <= left) continue;
+            context.fillRect(left, 0, right - left, mediaSize.height);
+            visible.push({from, to, left, right, months, change});
+          }
+          const laneEnds = [-Infinity, -Infinity];
+          for (const {from, to, left, right, months, change} of visible) {
+            if (right - left < 14) continue;
+            const label = alignmentLabel(months, change);
+            const halfLabel = context.measureText(label).width / 2 + 4;
+            if (2 * halfLabel > mediaSize.width) continue;
+            const center = Math.max(halfLabel, Math.min(mediaSize.width - halfLabel, (left + right) / 2));
+            const lane = laneEnds.findIndex(end => end + 6 <= Math.min(left, center - halfLabel));
+            if (lane < 0) continue;
+            laneEnds[lane] = Math.max(right, center + halfLabel);
+            const inline = Math.min(center - left, right - center) >= halfLabel + 10;
+            const labelY = 15 + lane * 25;
+            const y = labelY + (inline ? 0 : 10);
+            context.beginPath();
+            context.moveTo(left + 4, y);
+            if (inline) {
+              context.lineTo(center - halfLabel, y);
+              context.moveTo(center + halfLabel, y);
+            }
+            context.lineTo(right - 4, y);
+            if (from >= 0) {
+              context.moveTo(left + 8, y - 3);
+              context.lineTo(left + 4, y);
+              context.lineTo(left + 8, y + 3);
+            }
+            if (to <= mediaSize.width) {
+              context.moveTo(right - 8, y - 3);
+              context.lineTo(right - 4, y);
+              context.lineTo(right - 8, y + 3);
+            }
+            context.stroke();
+            context.fillStyle = fill;
+            context.fillRect(center - halfLabel, labelY - 6, 2 * halfLabel, 12);
+            context.fillStyle = ink;
+            context.fillText(label, center, labelY);
           }
         });
       },
@@ -55,7 +104,7 @@ function createWeeklyChart(find, formatPrice) {
     const entry = byDate.get(date) || latest;
     if (entry === inspected) return;
     inspected = entry;
-    const {point, previousClose} = entry;
+    const {point, previousClose, alignment} = entry;
     const [day, open, high, low, close, ...means] = point;
     const price = value => value == null ? "–" : formatPrice(value);
     const heading = document.createElement("b");
@@ -75,6 +124,11 @@ function createWeeklyChart(find, formatPrice) {
     readout.replaceChildren(heading, priceField("시", open), priceField("고", high),
       priceField("저", low), priceField("종", close), changeField,
       ...periods.map((period, i) => priceField(`${period}주`, means[i])));
+    if (alignment) {
+      const phase = document.createElement("span");
+      phase.textContent = `정배열 ${alignmentLabel(alignment[2], alignment[3])}`;
+      readout.append(phase);
+    }
   }
 
   function initChart() {
@@ -95,7 +149,7 @@ function createWeeklyChart(find, formatPrice) {
       upColor: "#17836c", wickUpColor: "#17836c", downColor: "#c34758", wickDownColor: "#c34758",
       borderVisible: false, priceLineVisible: false, lastValueVisible: false,
     });
-    attachAlignmentBands(color("--ok-soft"));
+    attachAlignmentBands(color("--ok-soft"), color("--ok"), theme.fontFamily);
     averages = colors.map(color => chart.addSeries(LineSeries, {
       color, lineWidth: 1, priceLineVisible: false, lastValueVisible: false,
     }));
@@ -147,10 +201,11 @@ function createWeeklyChart(find, formatPrice) {
       const source = window.KD_WEEKLY_SERIES?.[fund.ticker];
       if (source?.date !== date || !source.points.length) return;
       const points = source.points;
-      alignmentBands = source.alignmentBands || [];
+      alignmentBands = (source.alignmentBands || []).filter(band => band.length === 4);
       count = points.length;
       byDate = new Map(points.map((point, i) => [point[0], {
         point, previousClose: i === 0 ? source.previousClose : points[i - 1][4],
+        alignment: alignmentBands.find(([start, end]) => i >= start && i <= end),
       }]));
       const latestDate = points.at(-1)[0];
       latest = byDate.get(latestDate);
