@@ -10,6 +10,7 @@ function createSectorRankHistory({loadScript, mk, css, fP, esc}) {
   const selections = {middle: new Map(), major: new Map()};
   let level = "middle", selected = selections.middle;
   let history, downloaded, source, asOf, inspected, columns = [], displayed = false;
+  let monthEnds = new Set(), leadershipMonths = [];
   const initializedLevels = new Set();
   const levelRows = snapshot => (level === "major" ? snapshot[3] : snapshot[2]) || [];
 
@@ -75,19 +76,59 @@ function createSectorRankHistory({loadScript, mk, css, fP, esc}) {
     return {latest, recent, earlier, top, rose, fell};
   }
 
+  function leadershipSummary() {
+    const [first, previous, last] = leadershipMonths;
+    const empty = {entries: [], leaders: [], exits: []};
+    if (!last || last.base !== previous.day || previous.base !== first.day ||
+        leadershipMonths.some(column => column.revision !== last.revision)) return empty;
+
+    const thresholds = leadershipMonths.map(column => Math.ceil(column.ranked.length / 4));
+    const paths = last.ranked.flatMap(row => {
+      const ranks = leadershipMonths.map(column => column.lookup.get(row.name)?.rank);
+      if (ranks.some(rank => rank === undefined)) return [];
+      const inTop = ranks.map((rank, index) => rank <= thresholds[index]);
+      return [{...row, day: last.day, inTop, label: ranks.join(" → ") + "위"}];
+    });
+    const leaders = paths.filter(({inTop}) => inTop[1] && inTop[2])
+      .sort((a, b) => Number(b.inTop[0]) - Number(a.inTop[0]) || a.rank - b.rank);
+    const entries = paths.filter(({inTop}) => !inTop[1] && inTop[2]);
+    const exits = paths.filter(({inTop}) => inTop[0] && inTop[1] && !inTop[2])
+      .sort((a, b) => b.rank - a.rank);
+    return {entries, leaders, exits,
+      note: leadershipMonths.map(column => column.day.slice(0, 7)).join(" → ") +
+        " · 월말 상위 25% 기준 · 각 섹터의 월별 순위"};
+  }
+
   function summaries({latest, recent, earlier, top, rose, fell}) {
-    get("Comparison").textContent = earlier
-      ? dateLabel(earlier.day) + " → " + dateLabel(latest.day) + " · 상위 5위 빈도는 최근 " + recent.length + "개 시점"
-      : "";
-    for (const [id, rows, empty] of [
-      ["Rise", rose, "하위 25%에서 5계단 이상 오른 섹터 없음"],
-      ["Top", top, "순위 자료 없음"],
-      ["Fall", fell, "5위권을 벗어난 섹터 없음"],
-    ]) {
-      get(id).innerHTML = rows.length ? rows.map(row =>
-        '<li><button type="button" data-sector="' + esc(row.name) + '"' + colorStyle(row.name) +
+    const monthly = get("Interval").value === "month" && get("Mode").value === "3";
+    let groups;
+    if (monthly) {
+      const {entries, leaders, exits, note} = leadershipSummary();
+      const insufficient = "같은 분류로 계산한 완료 월 3개가 필요합니다.";
+      get("Comparison").textContent = note || insufficient;
+      groups = [
+        ["Rise", "상위권 진입", entries, "이번 달 상위 25%에 진입한 섹터 없음"],
+        ["Top", "주도 지속", leaders, "2개월 연속 상위 25% 섹터 없음"],
+        ["Fall", "상위권 이탈", exits, "2개월 연속 상위권에 있다가 벗어난 섹터 없음"],
+      ];
+      if (!note) groups = groups.map(([id, title, rows]) => [id, title, rows, "비교할 월 부족"]);
+    } else {
+      get("Comparison").textContent = earlier
+        ? dateLabel(earlier.day) + " → " + dateLabel(latest.day) + " · 상위 5위 빈도는 최근 " + recent.length + "개 시점"
+        : "";
+      groups = [
+        ["Rise", "하위권 반등", rose, earlier ? "하위 25%에서 5계단 이상 오른 섹터 없음" : "비교할 시점 부족"],
+        ["Top", "상위 5위 점유", top, "순위 자료 없음"],
+        ["Fall", "상위권 이탈", fell, earlier ? "5위권을 벗어난 섹터 없음" : "비교할 시점 부족"],
+      ];
+    }
+    for (const [id, title, rows, empty] of groups) {
+      get(id + "Title").textContent = title;
+      get(id).innerHTML = rows.length ? rows.slice(0, 5).map(row =>
+        '<li><button type="button" data-sector="' + esc(row.name) + '"' +
+        (row.day ? ' data-day="' + row.day + '"' : "") + colorStyle(row.name) +
         '><strong>' + esc(row.name) + '</strong><span>' + esc(row.label) + '</span></button></li>'
-      ).join("") : "<li class=\"sub\">" + (earlier || id === "Top" ? empty : "비교할 시점 부족") + "</li>";
+      ).join("") : '<li class="sub">' + esc(empty) + '</li>';
     }
   }
 
@@ -173,6 +214,8 @@ function createSectorRankHistory({loadScript, mk, css, fP, esc}) {
     for (const [day, snapshot] of available) byPeriod.set(periodKey(day, interval), [day, snapshot]);
     const included = [...byPeriod.values()].slice(-sizeLimit[interval]);
     columns = included.map(([day, snapshot]) => rankColumn(day, snapshot, mode));
+    leadershipMonths = interval === "month" && mode === 3
+      ? columns.filter(column => monthEnds.has(column.day)).slice(-3) : [];
     const first = columns[0], latest = columns.at(-1);
     get("Content").hidden = !latest;
     const mixed = new Set(included.map(([, snapshot]) => snapshot[1])).size > 1;
@@ -183,8 +226,14 @@ function createSectorRankHistory({loadScript, mk, css, fP, esc}) {
     if (!latest) return;
     const summary = moves();
     if (!initializedLevels.has(level)) {
-      const defaults = [summary.rose[0], latest.ranked[0], summary.fell[0]].filter(Boolean);
-      if (defaults.length < 2 && latest.ranked[1]) defaults.push(latest.ranked[1]);
+      const {entries, leaders, exits} = leadershipSummary();
+      const defaults = (interval === "month" && mode === 3
+        ? [leaders[0], entries[0], exits[0]]
+        : [summary.rose[0], latest.ranked[0], summary.fell[0]]).filter(Boolean);
+      for (const row of latest.ranked) {
+        if (defaults.length >= 2) break;
+        if (!defaults.some(item => item.name === row.name)) defaults.push(row);
+      }
       defaults.forEach(row => select(row.name));
       initializedLevels.add(level);
     }
@@ -261,7 +310,8 @@ function createSectorRankHistory({loadScript, mk, css, fP, esc}) {
         .sort(([a], [b]) => a.localeCompare(b)));
       get("Level").querySelector('[data-level="major"]').disabled =
         !Object.values(history).some(snapshot => snapshot[3]?.length);
-      const monthlyAvailable = Object.values(history).some(snapshot => snapshot[4]);
+      monthEnds = new Set(Object.values(history).map(snapshot => snapshot[4]).filter(Boolean));
+      const monthlyAvailable = monthEnds.size > 0;
       get("Mode").querySelector('[value="3"]').disabled = !monthlyAvailable;
       if (!monthlyAvailable) get("Mode").value = "0";
       refreshChoices();
