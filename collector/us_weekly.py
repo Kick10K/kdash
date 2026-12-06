@@ -21,7 +21,6 @@ from us_weekly_funds import ALTERNATIVES, COVERAGE_GAPS, THEMES
 from us_weekly_phase import daily_signals, phase_details
 
 OUT_DIR = MMT_DIR.with_name("us-weekly")
-LOCAL_OUT_DIR = MMT_DIR.with_name("us-weekly-local")
 HISTORY_DIR = CACHE_DIR.with_name("us-weekly-history")
 ADDITIONAL_FUNDS = (
     ("SPY", "S&P 500", "시장", "benchmark"),
@@ -203,15 +202,13 @@ def build_weekly(existing=None, *, cache_only=False, now=None):
     sessions = [day for week, days in weeks.items() if week <= as_of for day in days]
     signals = daily_signals(daily, sessions)
     publish_snapshot(daily, weeks, as_of, OUT_DIR, sessions, signals)
-    if has_archive:
-        publish_snapshot(daily, weeks, as_of, LOCAL_OUT_DIR, sessions, signals, local=True)
     if not cache_only:
         from us_etf_holdings import update_holdings
 
         update_holdings(tickers, now.astimezone(NY).date())
 
 
-def publish_snapshot(daily, weeks, as_of, output, sessions, signals, *, local=False):
+def publish_snapshot(daily, weeks, as_of, output, sessions, signals):
     dates = [day for day in weeks if day <= as_of]
     funds = []
     output.mkdir(parents=True, exist_ok=True)
@@ -259,18 +256,17 @@ def publish_snapshot(daily, weeks, as_of, output, sessions, signals, *, local=Fa
                 draw_chart(stage / fund["mobileChart"], rows, chart_dates, compact=True,
                            sessions=fund["chartWeeks"], lines=LINES, alignment_bands=bands,
                            alignment_warnings=warnings)
-                if local:
-                    fund["series"] = f"{ticker}-series.js"
-                    previous_week_index = len(chart_dates) - fund["chartWeeks"] - 1
-                    previous_week = rows.get(chart_dates[previous_week_index]) if previous_week_index >= 0 else None
-                    payload = {"ticker": ticker, "date": as_of,
-                               "previousClose": previous_week[3] if previous_week else None,
-                               "points": points}
-                    (stage / fund["series"]).write_text(
-                        "window.KD_WEEKLY_SERIES=window.KD_WEEKLY_SERIES||{};"
-                        f"window.KD_WEEKLY_SERIES[{json.dumps(ticker)}]="
-                        + json.dumps(payload, separators=(",", ":")) + ";\n",
-                        encoding="utf-8")
+                fund["series"] = f"{ticker}-series.js"
+                previous_week_index = len(chart_dates) - fund["chartWeeks"] - 1
+                previous_week = rows.get(chart_dates[previous_week_index]) if previous_week_index >= 0 else None
+                payload = {"ticker": ticker, "date": as_of,
+                           "previousClose": previous_week[3] if previous_week else None,
+                           "points": points}
+                (stage / fund["series"]).write_text(
+                    "window.KD_WEEKLY_SERIES=window.KD_WEEKLY_SERIES||{};"
+                    f"window.KD_WEEKLY_SERIES[{json.dumps(ticker)}]="
+                    + json.dumps(payload, separators=(",", ":")) + ";\n",
+                    encoding="utf-8")
             by_ticker[ticker] = fund
         for ticker, *_ in WEEKLY_FUNDS:
             fund = by_ticker[ticker]
@@ -282,7 +278,7 @@ def publish_snapshot(daily, weeks, as_of, output, sessions, signals, *, local=Fa
             raise RuntimeError("주봉 배열을 계산할 수 있는 ETF가 없습니다.")
         payload = {"date": as_of, "lastCompletedWeek": max(weeks), "periods": PERIODS,
                    "lookback": LOOKBACK, "gapThreshold": GAP_THRESHOLD, "funds": funds,
-                   "coverageGaps": COVERAGE_GAPS, "localHistory": local}
+                   "coverageGaps": COVERAGE_GAPS}
         snapshot = stage / "snapshot.js"
         snapshot.write_text("window.KD_US_WEEKLY=" + json.dumps(payload, ensure_ascii=False, separators=(",", ":")) +
                             ";\n", encoding="utf-8")
@@ -291,7 +287,7 @@ def publish_snapshot(daily, weeks, as_of, output, sessions, signals, *, local=Fa
         for series in stage.glob("*-series.js"):
             series.replace(output / series.name)
         snapshot.replace(output / snapshot.name)
-    print(f"[미국 주봉{' 로컬' if local else ''}] {as_of} ET · {available}/{len(funds)}개 판정")
+    print(f"[미국 주봉] {as_of} ET · {available}/{len(funds)}개 판정")
 
 
 if __name__ == "__main__":

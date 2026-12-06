@@ -13,9 +13,7 @@
   const version = Date.now();
   let snapshot, selected, level = "sector";
   const collapsed = new Set();
-  const publicData = "data/us-weekly/";
-  const localPreview = location.protocol === "file:" || ["localhost", "127.0.0.1"].includes(location.hostname);
-  let dataPath = localPreview ? "data/us-weekly-local/" : publicData;
+  const dataPath = "data/us-weekly/";
   const holdingsPanel = find("holdings");
   const holdingsTable = find("holdings-table");
   const holdingsMore = find("holdings-more");
@@ -45,7 +43,7 @@
     if (!holdingsLoad) {
       holdingsLoad = new Promise((resolve, reject) => {
         const script = node("script");
-        script.src = `${publicData}holdings.js?v=${version}`;
+        script.src = `${dataPath}holdings.js?v=${version}`;
         script.onload = () => { script.remove(); resolve(window.KD_WEEKLY_HOLDINGS); };
         script.onerror = () => { script.remove(); reject(); };
         document.head.append(script);
@@ -301,10 +299,7 @@
     const script = node("script");
     script.src = `${dataPath}snapshot.js?v=${version}`;
     script.onerror = () => {
-      if (dataPath !== publicData) {
-        dataPath = publicData;
-        loadSnapshot();
-      } else find("date").textContent = "미국 업종 ETF 주봉 자료를 불러오지 못했습니다.";
+      find("date").textContent = "미국 업종 ETF 주봉 자료를 불러오지 못했습니다.";
     };
     script.onload = () => {
       snapshot = window.KD_US_WEEKLY;
@@ -317,8 +312,7 @@
       const waiting = snapshot.date !== snapshot.lastCompletedWeek
         ? ` · ${snapshot.lastCompletedWeek} 주봉 수신 대기` : "";
       const available = snapshot.funds.filter(f => f.status).length;
-      const history = snapshot.localHistory ? " · 로컬 장기 이력" : "";
-      find("date").textContent = `${snapshot.date} 미국 주간 마감(ET) · ${available}/${snapshot.funds.length}개 배열 판정${history}${waiting}`;
+      find("date").textContent = `${snapshot.date} 미국 주간 마감(ET) · ${available}/${snapshot.funds.length}개 배열 판정${waiting}`;
       showFund(snapshot.funds.find(f => f.ticker === "SPY") || snapshot.funds[0]);
       render();
       find("screen").hidden = false;

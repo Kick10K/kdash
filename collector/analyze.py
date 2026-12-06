@@ -343,16 +343,13 @@ def monthly_sector_returns(P, day, base, *groups):
         return tuple({} for _ in groups)
     base_close = P.close.loc[base]
     close_return = (P.close.loc[day] / base_close - 1) * 100
-    caps = P.cap.loc[base]
-    eligible = caps[(caps > 0) & (base_close > 0)].to_dict()
-    valid_returns = close_return[np.isfinite(close_return)].to_dict()
+    valid = (base_close > 0) & (P.close.loc[day] > 0) & np.isfinite(close_return)
+    valid_returns = close_return[valid].to_dict()
     results = []
     for group in groups:
         sector_returns = {}
         for name, members in group.items():
-            leaders = sorted((ticker for ticker in members if ticker in eligible),
-                             key=lambda ticker: -eligible[ticker])[:C.SECTOR_MAX_MEMBERS]
-            values = [valid_returns[ticker] for ticker in leaders if ticker in valid_returns]
+            values = [valid_returns[ticker] for ticker in members if ticker in valid_returns]
             if len(values) >= 2:
                 sector_returns[name] = r2(sum(values) / len(values))
         results.append(sector_returns)
