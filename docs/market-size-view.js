@@ -10,6 +10,7 @@ function createMarketSizeView({loadScript, mk, css, fP, fN}) {
     "1002":"#214ea3","1003":"#3179dc","1004":"#65a8dc",
     "2002":"#a44718","2003":"#d26b19","2004":"#d99030",
   };
+  const numbers=Object.fromEntries(Object.keys(colors).map((code,i)=>[code,i+1]));
   const quadrants=[
     {right:false,top:true,label:"대금 감소 · 상승",color:"rgba(210,164,49,.10)"},
     {right:true,top:true,label:"대금 증가 · 상승",color:"rgba(209,64,68,.11)"},
@@ -34,16 +35,63 @@ function createMarketSizeView({loadScript, mk, css, fP, fN}) {
       }
       ctx.restore();
     },
-    afterDatasetsDraw(chart){
+    beforeDatasetsDraw(chart){
+      const {ctx,chartArea,scales:{x,y}}=chart;
+      const [current,previous]=chart.data.datasets;
+      if(!previous)return;
+      const byCode=new Map(current.data.map(point=>[point.code,point]));
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(chartArea.left,chartArea.top,chartArea.width,chartArea.height);
+      ctx.clip();
+      for(const from of previous.data){
+        const to=byCode.get(from.code);
+        if(!to)continue;
+        const ax=x.getPixelForValue(from.x),ay=y.getPixelForValue(from.y);
+        const bx=x.getPixelForValue(to.x),by=y.getPixelForValue(to.y);
+        const length=Math.hypot(bx-ax,by-ay);
+        if(length<=19)continue;
+        const dx=(bx-ax)/length,dy=(by-ay)/length;
+        const endX=bx-dx*10,endY=by-dy*10;
+        const head=Math.min(6,(length-18)*.65);
+        ctx.globalAlpha=.58;
+        ctx.strokeStyle=ctx.fillStyle=colors[from.code];
+        ctx.lineWidth=1.35;
+        ctx.setLineDash([4,3]);
+        ctx.beginPath();
+        ctx.moveTo(ax+dx*8,ay+dy*8);
+        ctx.lineTo(endX,endY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.moveTo(endX,endY);
+        ctx.lineTo(endX-dx*head-dy*head*.55,endY-dy*head+dx*head*.55);
+        ctx.lineTo(endX-dx*head+dy*head*.55,endY-dy*head-dx*head*.55);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    },
+    afterDatasetDraw(chart,{index,meta:datasetMeta}){
       const {ctx,chartArea:area}=chart;
+      const dataset=chart.data.datasets[index];
       ctx.save();
       ctx.font="700 10px system-ui, sans-serif";
       ctx.textAlign="center";
       ctx.textBaseline="middle";
-      chart.getDatasetMeta(0).data.forEach((dot,i)=>{
+      datasetMeta.data.forEach((dot,i)=>{
         if(dot.x<area.left||dot.x>area.right||dot.y<area.top||dot.y>area.bottom)return;
-        ctx.fillStyle="#fff";
-        ctx.fillText(String(i+1),dot.x,dot.y);
+        const {code}=dataset.data[i];
+        if(dataset.previous){
+          ctx.globalAlpha=.65;
+          ctx.strokeStyle=ctx.fillStyle=colors[code];
+          ctx.setLineDash([2,2]);
+          ctx.lineWidth=1.2;
+          ctx.beginPath();
+          ctx.arc(dot.x,dot.y,8,0,Math.PI*2);
+          ctx.stroke();
+        }else ctx.fillStyle="#fff";
+        ctx.fillText(String(numbers[code]),dot.x,dot.y);
       });
       ctx.restore();
     },
@@ -82,30 +130,54 @@ function createMarketSizeView({loadScript, mk, css, fP, fN}) {
     }
     charts.hidden=false;
     meta.textContent=`${date} 장 마감 · 한국거래소 규모별 지수`;
-    const xLimit=limit(windows,"x",20,5),yLimit=limit(windows,"y",5,2.5);
+    const priorWindows=windows.map((window,i)=>{
+      const prior=data?.[window.previousEnd]?.[periods[i]];
+      return prior?.start===window.previousStart?prior:null;
+    });
     periods.forEach((period,i)=>{
-      const window=windows[i];
+      const window=windows[i],prior=priorWindows[i];
       document.querySelector("#marketSizePeriod"+period).textContent=
-        `${window.start} ~ ${date} · 거래대금 비교 기준 ${window.previousStart} ~ ${window.previousEnd}`;
+        `직전 ${window.previousStart}~${window.previousEnd} → 최근 ${window.start}~${date}`
+        + (prior?"":" · 직전 위치 자료 부족");
+      const displayed=prior?[window,prior]:[window];
+      const currentDataset={data:window.points,pointRadius:8,pointHoverRadius:10,pointBorderWidth:1,
+        pointBackgroundColor:window.points.map(point=>colors[point.code]),pointBorderColor:css("--panel"),
+        label:"최근",range:`${window.start}~${date}`};
+      const datasets=prior?[{...currentDataset,order:0},
+        {data:prior.points,order:1,previous:true,label:"직전",range:`${prior.start}~${window.previousEnd}`,
+          pointRadius:8,pointHoverRadius:9,pointBorderWidth:0,pointBackgroundColor:"transparent"}]:[currentDataset];
       mk("marketSizeChart"+period,{
         type:"scatter",
-        data:{datasets:[{data:window.points,pointRadius:8,pointHoverRadius:10,pointBorderWidth:1,
-          pointBackgroundColor:window.points.map(point=>colors[point.code]),pointBorderColor:css("--panel")}]},
+        data:{datasets},
         plugins:[background],
         options:{responsive:true,maintainAspectRatio:false,animation:false,
           interaction:{mode:"nearest",intersect:true},
-          scales:{x:axis("거래대금 변화율",xLimit),y:axis("지수 등락률",yLimit)},
+          scales:{x:axis("거래대금 변화율",limit(displayed,"x",20,5)),
+            y:axis("지수 등락률",limit(displayed,"y",5,2.5))},
           plugins:{legend:{display:false},tooltip:{callbacks:{
-            title:items=>items[0].raw.name,
-            label:({raw})=>[`일평균 거래대금 ${amount(raw.old)} → ${amount(raw.new)} (${fP(raw.x)})`,
-              `지수 등락률 ${fP(raw.y)}`],
+            title:items=>`${items[0].raw.name} · ${items[0].dataset.label} ${items[0].dataset.range}`,
+            label:({raw})=>{
+              const before=prior?.points.find(point=>point.code===raw.code);
+              const after=window.points.find(point=>point.code===raw.code);
+              return [`일평균 거래대금 ${amount(raw.old)} → ${amount(raw.new)} (${fP(raw.x)})`,
+                `지수 등락률 ${fP(raw.y)}`,
+                ...(before&&after?[`직전 → 최근 이동 · 가로 ${signedPoints(after.x-before.x)} · 세로 ${signedPoints(after.y-before.y)}`]:[])];
+            },
           }}}},
       });
     });
-    table.innerHTML=windows[0].points.map((point,i)=>`<tr>
-      <th scope="row" class="l"><span class="market-size-key" style="background:${colors[point.code]}">${i+1}</span> ${point.name}</th>
-      ${windows.map(window=>{const {x,y}=window.points[i];return `<td>${fP(x)}</td><td>${fP(y)}</td>`;}).join("")}
+    table.innerHTML=windows[0].points.map(point=>`<tr>
+      <th scope="row" class="l"><span class="market-size-key" style="background:${colors[point.code]}">${numbers[point.code]}</span> ${point.name}</th>
+      ${windows.map((window,i)=>{
+        const current=window.points.find(row=>row.code===point.code);
+        const prior=priorWindows[i]?.points.find(row=>row.code===point.code);
+        return ["x","y"].map(key=>`<td>${prior?`<span class="sub">${fP(prior[key])} → </span>`:""}${fP(current[key])}</td>`).join("");
+      }).join("")}
     </tr>`).join("");
+  }
+  function signedPoints(value){
+    const rounded=Math.round(value*100)/100;
+    return `${rounded>0?"+":""}${fN(rounded,2)}%p`;
   }
   return (date,src)=>{
     latest={date,src};
