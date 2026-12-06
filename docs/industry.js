@@ -9,6 +9,7 @@ const status = document.querySelector("#report-status");
 const tabs = [...report.querySelectorAll('[role="tab"]')];
 const panels = tabs.map(tab => document.getElementById(tab.getAttribute("aria-controls")));
 let request = 0;
+let chartData;
 
 function selectTab(index) {
   tabs.forEach((tab, i) => {
@@ -47,6 +48,19 @@ async function loadReport(date) {
   return window.KD_MEMORY_REPORTS?.[date];
 }
 
+function loadChartData() {
+  // Classic scripts load beside the report even when it is opened from disk.
+  chartData ??= loadMemoryScript("chart-data.js").then(() => {
+    const data = window.KD_MEMORY_CHART_DATA;
+    if (!data?.history || !data.reference) throw new Error("차트 자료 누락");
+    return data;
+  }).catch(error => {
+    chartData = undefined;
+    throw error;
+  });
+  return chartData;
+}
+
 function renderPanel(panel, content) {
   const template = document.createElement("template");
   template.innerHTML = content;
@@ -81,8 +95,7 @@ async function showReport(date) {
     report.hidden = false;
     status.textContent = "";
     if (!entry.scores && window.KDMemoryCharts) {
-      window.KDMemoryCharts.mount(panels[0], date, memoryData + "spot-history.json" + freshness,
-        memoryData + "weekly-reference.json" + freshness);
+      window.KDMemoryCharts.mount(panels[0], date, loadChartData);
     }
   } catch {
     if (pending === request) status.textContent = "이 기준일의 보고서를 열 수 없습니다.";

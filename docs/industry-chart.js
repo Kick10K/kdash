@@ -18,7 +18,7 @@ window.KDMemoryCharts = (() => {
   const percent = change => `${change > 0 ? "+" : ""}${change.toFixed(1)}%`;
   const iso = value => new Date(value).toISOString().slice(0, 10);
   const time = key => Date.parse(key.slice(0, 10) + "T00:00:00Z");
-  let active, request, referenceRequest, charts = [];
+  let active, charts = [];
 
   function monthsBefore(value, months) {
     const date = new Date(value);
@@ -148,22 +148,14 @@ window.KDMemoryCharts = (() => {
     charts = [];
   }
 
-  async function mount(panel, date, url, referenceUrl) {
+  async function mount(panel, date, loadData) {
     if (typeof Chart !== "function") return;
     const fallback = panel.querySelector(".chart-frame");
     if (!fallback) return;
     const target = {};
     active = target;
     try {
-      request ??= window.KD_MEMORY_SPOT_HISTORY ? Promise.resolve(window.KD_MEMORY_SPOT_HISTORY) : fetch(url).then(response => {
-        if (!response.ok) throw new Error("관측값 로딩 실패");
-        return response.json();
-      }).catch(error => { request = null; throw error; });
-      referenceRequest ??= referenceUrl ? fetch(referenceUrl).then(response => {
-        if (!response.ok) throw new Error("주간 참고값 로딩 실패");
-        return response.json();
-      }).catch(() => { referenceRequest = null; return {}; }) : Promise.resolve({});
-      const [history, reference] = await Promise.all([request, referenceRequest]);
+      const {history, reference} = await loadData();
       if (active !== target || !fallback.isConnected) return;
       const through = time(date);
       const wrapper = create("div", "memory-chart-wrap");

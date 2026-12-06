@@ -226,6 +226,17 @@ def make_report(history, now, new_products):
     }
 
 
+def publish_chart_data(output, history):
+    weekly = output / "weekly-reference.json"
+    reference = json.loads(weekly.read_text(encoding="utf-8")) if weekly.exists() else {}
+    data = {"history": history, "reference": reference}
+    script = "window.KD_MEMORY_CHART_DATA = " + json.dumps(data, ensure_ascii=False, sort_keys=True,
+                                                           separators=(",", ":")) + ";\n"
+    path = output / "chart-data.js"
+    if not path.exists() or path.read_text(encoding="utf-8") != script:
+        write_atomic(path, script)
+
+
 def update(output, now, html, contracts=None):
     path = output / "spot-history.json"
     history = json.loads(path.read_text(encoding="utf-8")) if path.exists() else SEED
@@ -244,6 +255,7 @@ def update(output, now, html, contracts=None):
                 records[stamp] = quote
                 changed.add(item)
     if not changed:
+        publish_chart_data(output, history)
         print("새로 공개된 메모리 가격 관측값이 없습니다.")
         return False
 
@@ -255,6 +267,7 @@ def update(output, now, html, contracts=None):
                  f"window.KD_MEMORY_REPORTS[{json.dumps(day)}] = "
                  f"{json.dumps(entry, ensure_ascii=False, indent=2)};\n")
     write_atomic(path, json.dumps(history, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
+    publish_chart_data(output, history)
     write_atomic(output / "dates.js", f"window.KD_MEMORY_REPORT_DATES = {json.dumps(dates)};\n")
     print(f"{day}: {len(changed)}개 품목의 공개 메모리 가격을 기록했습니다.")
     return True
