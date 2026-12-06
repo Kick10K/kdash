@@ -609,7 +609,7 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
           <button type="button" data-level="middle" class="on" aria-pressed="true">중분류</button>
         </div>
         <select class="ib" id="sectorRanksInterval" aria-label="순위 표의 시간 간격">
-          <option value="month">월간 · 3년</option><option value="week">주간 · 최근 26주</option><option value="day">일간 · 최근 25거래일</option>
+          <option value="week" selected>주간 · 최근 52주</option><option value="month">월간 · 3년</option><option value="day">일간 · 최근 25거래일</option>
         </select>
         <select class="ib" id="sectorRanksMode" aria-label="섹터 순위 기준">
           <option value="5" selected>6개월 누적 수익률</option><option value="4">3개월 누적 수익률</option><option value="6">2개월 누적 수익률</option><option value="3">월간 수익률</option><option value="0">종합 순위</option><option value="1">5거래일 초과수익</option><option value="2">20거래일 초과수익</option>
@@ -827,7 +827,7 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
 <script src="active-etf-view.js?v=3"></script>
 <script src="market-size-view.js?v=2"></script>
 <script src="sector-groups.js?v=1"></script>
-<script src="sector-rank-history.js?v=9"></script>
+<script src="sector-rank-history.js?v=10"></script>
 <script src="sector-turnover-view.js?v=1"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script>

@@ -5,7 +5,7 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink}) 
   const root = get("");
   const colors = ["#bf4665", "#198577", "#7660bb", "#b5691c"];
   const dateLabel = day => day.slice(2).replaceAll("-", ".");
-  const sizeLimit = {month: 37, week: 26, day: 25};
+  const sizeLimit = {month: 37, week: 52, day: 25};
   const minSessions = [20, 5, 20, 0, 0, 0, 0];
   const periods = {
     3: {index: 7, base: "m1", name: "월간 수익률"},
@@ -391,6 +391,7 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink}) 
           borderWidth: 2, pointHitRadius: 7, spanGaps: false,
         })),
       }, options: {responsive: true, maintainAspectRatio: false, animation: false,
+        devicePixelRatio: Math.min(2, window.devicePixelRatio || 1),
         interaction: {mode: "index", intersect: false},
         layout: {autoPadding: false, padding: {top: 9}},
         onHover(event, _active, chart) {
