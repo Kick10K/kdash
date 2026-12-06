@@ -26,6 +26,9 @@ def compact_ranks(rows):
 
 
 def rank_snapshot(data, prior_sessions):
+    if "sector_weighted_ranks" in data:
+        _, *snapshot = data["sector_weighted_ranks"]
+        return [prior_sessions, *snapshot]
     return with_monthly(
         [prior_sessions, data.get("sector_classification_revision"), compact_ranks(data["sectors"]),
          compact_ranks(data.get("sectors_major", []))],
@@ -49,7 +52,7 @@ def write_history_file(target, prefix, history):
 
 def write_rank_history(folder, changed=None):
     target = folder / "sector-ranks.js"
-    if changed is not None and target.exists():
+    if target.exists():
         history = json.loads(target.read_text(encoding="utf-8").removeprefix(PREFIX).removesuffix(";"))
     else:
         history = {}

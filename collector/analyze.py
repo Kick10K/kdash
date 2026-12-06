@@ -20,6 +20,7 @@ import config as C
 from sector_rotation import WINDOWS, rotation_stock_snapshot, rotation_windows, sector_rotation
 from sector_audit import summarize_raw_day, check_sector_flows
 from sector_rank_history import major_sector_members
+from sector_weighted_ranks import WeightedSectorRanks
 
 INV = C.INVESTORS
 INV_KEYS = INV + ["기관"]
@@ -325,35 +326,6 @@ def sector_card_members(P: Panel, t: str, sectors: list, members_all: dict) -> d
             for ticker in members_all.get(name, []) if ticker in present
         ]
     return result
-
-
-def previous_month_ends(dates):
-    result = {}
-    base = None
-    for prior, day in zip(dates, dates[1:]):
-        if day[:7] != prior[:7]:
-            base = prior
-        if base is not None:
-            result[day] = base
-    return result
-
-
-def monthly_sector_returns(P, day, base, *groups):
-    if base is None:
-        return tuple({} for _ in groups)
-    base_close = P.close.loc[base]
-    close_return = (P.close.loc[day] / base_close - 1) * 100
-    valid = (base_close > 0) & (P.close.loc[day] > 0) & np.isfinite(close_return)
-    valid_returns = close_return[valid].to_dict()
-    results = []
-    for group in groups:
-        sector_returns = {}
-        for name, members in group.items():
-            values = [valid_returns[ticker] for ticker in members if ticker in valid_returns]
-            if len(values) >= 2:
-                sector_returns[name] = r2(sum(values) / len(values))
-        results.append(sector_returns)
-    return tuple(results)
 
 
 def sector_rank_rows(P: Panel, t: str, members_all: dict, lookback=None):
@@ -669,7 +641,7 @@ def build_many(targets, *, audit=True):
     revision = sector_revision()
     top_cache = {}
     snaps = run_tracking_all(P, targets, top_cache)
-    month_ends = previous_month_ends(P.dates)
+    weighted_ranks = WeightedSectorRanks(P, members_all, major_members)
     for t in targets:
         P.cap_last = P.cap.loc[t].dropna()
         upto = P.dates.index(t) + 1
@@ -677,9 +649,8 @@ def build_many(targets, *, audit=True):
         data = _build_one(P, t, primary, members_all, tag, top_cache, snaps[t],
                           rotation_windows(period, daily_rotation), close)
         day = days[upto - 1]
-        data["sectors_major"], _ = sector_rank_rows(P, t, major_members, lookback=40)
-        data["sector_monthly_base"] = month_ends.get(t)
-        data["sector_monthly_returns"] = monthly_sector_returns(P, t, month_ends.get(t), members_all, major_members)
+        market = {ticker: stock["m"] for ticker, stock in day["stocks"].items()}
+        data["sector_weighted_ranks"] = weighted_ranks.snapshot(t, market, revision, min(upto - 1, 20))
         data["rotation_stocks"] = rotation_stock_snapshot(day, primary)
         data["sector_classification_revision"] = revision
         if day.get("provisional"):
@@ -782,8 +753,7 @@ def write_output(t: str, data: dict):
     if "sector_chart_members" in data:
         write_sector_chart_members(t, data["sector_chart_members"])
     js = json.dumps({key: value for key, value in data.items()
-                     if key not in ("rotation_stocks", "sector_chart_members", "sectors_major",
-                                    "sector_monthly_base", "sector_monthly_returns")},
+                     if key not in ("rotation_stocks", "sector_chart_members", "sector_weighted_ranks")},
                     ensure_ascii=False, separators=(",", ":"))
     # file:// 로 열어도 동작하도록 JS 로 감싼 형태로 저장
     (C.OUT_DIR / f"{t}.js").write_text(f"window.KD=window.KD||{{}};window.KD['{t}']={js};", encoding="utf-8")

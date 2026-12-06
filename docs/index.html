@@ -584,7 +584,7 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
           <option value="month">월간 · 3년</option><option value="week">주간 · 최근 26주</option><option value="day">일간 · 최근 25거래일</option>
         </select>
         <select class="ib" id="sectorRanksMode" aria-label="섹터 순위 기준">
-          <option value="3">월간 수익률</option><option value="0">종합 순위</option><option value="1">5거래일 초과수익</option><option value="2">20거래일 초과수익</option>
+          <option value="5" selected>6개월 누적 수익률</option><option value="4">3개월 누적 수익률</option><option value="3">월간 수익률</option><option value="0">종합 순위</option><option value="1">5거래일 초과수익</option><option value="2">20거래일 초과수익</option>
         </select>
         <label class="sub">조회일 <input class="ib" type="date" id="sectorRanksDate" aria-label="섹터 순위 조회일"></label>
       </div>
@@ -610,9 +610,9 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
       <details class="crit">
         <summary>순위와 색상 기준</summary>
         <p>열은 해당 주·월의 마지막 저장 거래일입니다. 조회일을 고르면 해당 날짜까지의 순위만 표시합니다. 날짜를 비우면 대시보드 기준일을 사용합니다. 순위표에서 섹터를 누르면 같은 섹터의 경로가 차트와 표에 같은 색으로 표시됩니다. 최대 4개까지 비교할 수 있습니다.</p>
-        <p>월간 수익률은 업종 구성종목 중 종가가 두 시점에 모두 있는 종목을 대상으로, 각 종목의 해당 시점 종가를 전월 말 종가로 나누고 1을 뺀 값의 평균입니다. 해당 종목이 2개 이상이면 표시합니다. 두 종가는 배당·분할을 별도로 조정하지 않은 값입니다.</p>
-        <p>중분류 종합 순위는 기존 섹터 순위·패턴과 같습니다. 대분류는 중분류 구성종목을 합쳐 중복 종목을 제거한 뒤, 시가총액 상위 최대 12종목의 동일가중 수익률과 상승확산으로 순위를 다시 계산합니다. 20·5·3거래일 시장 대비 초과수익의 섹터 내 백분위에 각각 35%·30%·15%, 상승확산 백분위에 20%를 반영합니다. 초과수익 순위는 대표주 동일가중 수익률에서 해당 비교지수의 같은 기간 수익률을 뺀 값으로 정렬합니다.</p>
-        <p>월간 수익률 화면은 말일이 확인된 최근 3개월의 월간 순위를 비교합니다. 순위에 들어간 섹터 수의 25%를 올림해 상위권을 정합니다. 상위권 진입은 전월 상위권 밖에서 최신 완료 월 상위권에 든 경우입니다. 주도 지속은 최근 2개월 연속 상위권에 든 경우이며, 3개월 연속인 섹터를 먼저 표시합니다. 상위권 이탈은 앞선 2개월 연속 상위권이던 섹터가 최신 완료 월에 상위권 밖으로 내려간 경우입니다.</p>
+        <p>대분류·중분류 모두 기간 시작일의 시가총액을 비중으로 사용합니다. 시작일과 기준일 가격 및 시작일 시총을 확인할 수 있는 소속 종목이 2개 이상이면 계산합니다. 대분류 안에서 여러 중분류에 속한 종목은 한 번만 반영합니다. 배당은 제외하고, 주식병합 등으로 종가 간 등락률과 거래소 기준가 대비 등락률이 다를 때는 거래소 등락률을 사용합니다.</p>
+        <p>월간·3개월·6개월 수익률은 기준일이 속한 달의 1·3·6개월 전 월말 종가를 기준으로 계산합니다. 5·20거래일 초과수익은 시총 가중 수익률에서 비교지수의 수익률을 뺀 값입니다. 종합 순위는 20·5·3거래일 초과수익의 백분위에 각각 35%·30%·15%, 20일 이동평균선 위에 있는 구성 종목 비율의 백분위에 20%를 반영합니다.</p>
+        <p>월간 보기에서 월간·3개월·6개월 수익률을 선택하면 최근 완료된 3개월의 월말 순위를 비교합니다. 상위 25%에 든 섹터를 상위권으로 봅니다. 주도 지속은 최근 2개월 연속 상위권이며, 3개월 연속 섹터를 먼저 표시합니다. 상위권 이탈은 2개월 연속 상위권이던 섹터가 최신 완료 월에 상위권 밖으로 내려간 경우입니다.</p>
         <p>그 외 화면에서 하위권 반등은 두 시점 전 하위 25%에서 현재까지 5계단 이상 오른 경우입니다. 상위권 이탈은 두 시점 전 5위 안에 있다가 현재 5위 밖으로 내려간 경우입니다. 상위 5위 점유에는 현재 상위 5개 섹터가 최근 최대 5개 시점의 상위 5위에 들어간 횟수를 표시합니다.</p>
         <p>과거 복원분은 2026년 12월 작업 당시 kdash의 섹터 분류표를 KRX 과거 시세에 적용하고, 같은 기준으로 과거 순위를 계산합니다. 과거에만 상장됐거나 지금 분류표에 없는 종목은 반영되지 않을 수 있습니다. 순위는 가격 기준 상대강도를 보여줍니다. <a href="https://github.com/FinanceData/marcap" target="_blank" rel="noopener noreferrer">KRX 과거 시세 보관 자료</a></p>
       </details>
@@ -774,7 +774,7 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
 <script src="active-etf-view.js?v=3"></script>
 <script src="market-size-view.js?v=2"></script>
 <script src="sector-groups.js?v=1"></script>
-<script src="sector-rank-history.js?v=4"></script>
+<script src="sector-rank-history.js?v=5"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script>
 (function(){
