@@ -153,7 +153,8 @@ def measure(bars: dict, dates: list[str]):
 
 
 def draw_chart(path: Path, bars: dict, dates: list[str], *, compact=False,
-               sessions=SESSION_COUNT, lines=((50, "#17559d"), (150, "#a55e00"), (200, "#7439a1"))):
+               sessions=SESSION_COUNT, lines=((50, "#17559d"), (150, "#a55e00"), (200, "#7439a1")),
+               alignment_bands=()):
     from matplotlib.backends.backend_agg import FigureCanvasAgg
     from matplotlib.collections import LineCollection
     from matplotlib.figure import Figure
@@ -166,6 +167,8 @@ def draw_chart(path: Path, bars: dict, dates: list[str], *, compact=False,
     fig = Figure(figsize=(4.4, 3.15) if compact else (9, 3.75), dpi=145, facecolor="white")
     FigureCanvasAgg(fig)
     ax = fig.subplots()
+    for start, end in alignment_bands:
+        ax.axvspan(start - .5, end + .5, facecolor="#e4f4eb", linewidth=0, zorder=0)
     ranges = []
     for i in indices:
         row = bars.get(dates[i])

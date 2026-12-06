@@ -138,6 +138,7 @@ def metrics(rows, dates):
 
 def chart_points(rows, dates, count):
     points = []
+    bands = []
     for i in range(len(dates) - count, len(dates)):
         day = dates[i]
         means = []
@@ -145,9 +146,16 @@ def chart_points(rows, dates, count):
             window = dates[max(0, i + 1 - period):i + 1]
             mean = sum(rows[d][3] for d in window) / period if (
                 len(window) == period and all(d in rows for d in window)) else None
-            means.append(round(mean, 4) if mean is not None else None)
-        points.append([day, *rows.get(day, (None,) * 4), *means])
-    return points
+            means.append(mean)
+        if all(mean is not None for mean in means) and pair_score(means) == 6:
+            index = len(points)
+            if bands and bands[-1][1] == index - 1:
+                bands[-1][1] = index
+            else:
+                bands.append([index, index])
+        points.append([day, *rows.get(day, (None,) * 4),
+                       *(round(mean, 4) if mean is not None else None for mean in means)])
+    return points, bands
 
 
 def read_history(ticker, session, today, cache_only):
@@ -223,19 +231,21 @@ def publish_snapshot(histories, weeks, as_of, output, *, local=False):
                 first = dates.index(min(rows))
                 fund["chartWeeks"] = min(CHART_WEEKS, len(dates)-first)
                 chart_dates = dates[max(first, len(dates)-CHART_WEEKS-max(PERIODS)+1):]
+                points, bands = chart_points(rows, chart_dates, fund["chartWeeks"])
                 fund["from"] = chart_dates[-fund["chartWeeks"]]
                 fund["chart"] = f"{ticker}.png"
-                draw_chart(stage / fund["chart"], rows, chart_dates, sessions=fund["chartWeeks"], lines=LINES)
+                draw_chart(stage / fund["chart"], rows, chart_dates, sessions=fund["chartWeeks"], lines=LINES,
+                           alignment_bands=bands)
                 fund["mobileChart"] = f"{ticker}-mobile.png"
                 draw_chart(stage / fund["mobileChart"], rows, chart_dates, compact=True,
-                           sessions=fund["chartWeeks"], lines=LINES)
+                           sessions=fund["chartWeeks"], lines=LINES, alignment_bands=bands)
                 if local:
                     fund["series"] = f"{ticker}-series.js"
                     previous_week_index = len(chart_dates) - fund["chartWeeks"] - 1
                     previous_week = rows.get(chart_dates[previous_week_index]) if previous_week_index >= 0 else None
                     payload = {"ticker": ticker, "date": as_of,
                                "previousClose": previous_week[3] if previous_week else None,
-                               "points": chart_points(rows, chart_dates, fund["chartWeeks"])}
+                               "points": points, "alignmentBands": bands}
                     (stage / fund["series"]).write_text(
                         "window.KD_WEEKLY_SERIES=window.KD_WEEKLY_SERIES||{};"
                         f"window.KD_WEEKLY_SERIES[{json.dumps(ticker)}]="

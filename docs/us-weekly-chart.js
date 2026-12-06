@@ -11,6 +11,27 @@ function createWeeklyChart(find, formatPrice) {
   });
   const requests = new Map();
   let chart, candle, averages, byDate, latest, inspected, count, request = 0;
+  let alignmentBands = [];
+
+  function attachAlignmentBands(color) {
+    const scale = chart.timeScale();
+    const renderer = {
+      draw(target) {
+        if (!alignmentBands.length) return;
+        const halfBar = (scale.logicalToCoordinate(1) - scale.logicalToCoordinate(0)) / 2;
+        target.useMediaCoordinateSpace(({context, mediaSize}) => {
+          context.fillStyle = color;
+          for (const [start, end] of alignmentBands) {
+            const left = Math.max(0, scale.logicalToCoordinate(start) - halfBar);
+            const right = Math.min(mediaSize.width, scale.logicalToCoordinate(end) + halfBar);
+            if (right > left) context.fillRect(left, 0, right - left, mediaSize.height);
+          }
+        });
+      },
+    };
+    const view = {zOrder: () => "bottom", renderer: () => renderer};
+    candle.attachPrimitive({paneViews: () => [view]});
+  }
 
   function loadScript(path) {
     if (!requests.has(path)) {
@@ -74,6 +95,7 @@ function createWeeklyChart(find, formatPrice) {
       upColor: "#17836c", wickUpColor: "#17836c", downColor: "#c34758", wickDownColor: "#c34758",
       borderVisible: false, priceLineVisible: false, lastValueVisible: false,
     });
+    attachAlignmentBands(color("--ok-soft"));
     averages = colors.map(color => chart.addSeries(LineSeries, {
       color, lineWidth: 1, priceLineVisible: false, lastValueVisible: false,
     }));
@@ -125,6 +147,7 @@ function createWeeklyChart(find, formatPrice) {
       const source = window.KD_WEEKLY_SERIES?.[fund.ticker];
       if (source?.date !== date || !source.points.length) return;
       const points = source.points;
+      alignmentBands = source.alignmentBands || [];
       count = points.length;
       byDate = new Map(points.map((point, i) => [point[0], {
         point, previousClose: i === 0 ? source.previousClose : points[i - 1][4],
