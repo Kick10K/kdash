@@ -7,10 +7,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="market-nav.css">
-<link rel="stylesheet" href="us.css?v=6">
+<link rel="stylesheet" href="us.css?v=7">
 <script src="us.js" defer></script>
 <script src="us-weekly-chart.js?v=2" defer></script>
-<script src="us-weekly.js?v=4" defer></script>
+<script src="us-weekly.js?v=5" defer></script>
 </head>
 <body>
 <header class="market-header">
@@ -67,39 +67,59 @@
         </div>
         <p class="muted" id="weekly-unavailable" hidden></p>
       </section>
-      <section class="panel weekly-list" aria-labelledby="weekly-list-title">
-        <div class="section-heading">
-          <h2 id="weekly-list-title">ETF 목록</h2><span class="muted" id="weekly-count" aria-live="polite"></span>
-        </div>
-        <div class="weekly-controls">
-          <div class="seg" id="weekly-level" role="group" aria-label="주봉 업종 분류">
-            <button type="button" data-value="sector" aria-pressed="true">대분류</button>
-            <button type="button" data-value="industry" aria-pressed="false">세부 업종·테마</button>
+      <div class="weekly-side">
+        <section class="panel weekly-list" aria-labelledby="weekly-list-title">
+          <div class="section-heading">
+            <h2 id="weekly-list-title">ETF 목록</h2><span class="muted" id="weekly-count" aria-live="polite"></span>
           </div>
-          <select id="weekly-parent" aria-label="세부 업종·테마의 상위 섹터" hidden>
-            <option value="">모든 섹터</option>
-          </select>
-          <fieldset id="weekly-status">
-            <legend>배열</legend>
-            <label><input type="checkbox" value="up">정배열</label>
-            <label><input type="checkbox" value="mixed">혼조</label>
-            <label><input type="checkbox" value="down">역배열</label>
-          </fieldset>
-          <fieldset id="weekly-direction">
-            <legend>방향</legend>
-            <label><input type="checkbox" value="improving">개선</label>
-            <label><input type="checkbox" value="steady">유지</label>
-            <label><input type="checkbox" value="weakening">악화</label>
-          </fieldset>
-        </div>
-        <div class="weekly-table" id="weekly-table">
-          <table>
-            <thead><tr><th scope="col">업종 · ETF</th><th scope="col">현재 배열</th><th scope="col">4주 전 대비</th></tr></thead>
-            <tbody id="weekly-rows"></tbody>
-          </table>
-        </div>
-        <p id="weekly-empty" class="muted" hidden>선택한 조건의 ETF가 없습니다.</p>
-      </section>
+          <div class="weekly-controls">
+            <div class="seg" id="weekly-level" role="group" aria-label="주봉 업종 분류">
+              <button type="button" data-value="sector" aria-pressed="true">대분류</button>
+              <button type="button" data-value="industry" aria-pressed="false">세부 업종·테마</button>
+            </div>
+            <select id="weekly-parent" aria-label="세부 업종·테마의 상위 섹터" hidden>
+              <option value="">모든 섹터</option>
+            </select>
+            <fieldset id="weekly-status">
+              <legend>배열</legend>
+              <label><input type="checkbox" value="up">정배열</label>
+              <label><input type="checkbox" value="mixed">혼조</label>
+              <label><input type="checkbox" value="down">역배열</label>
+            </fieldset>
+            <fieldset id="weekly-direction">
+              <legend>방향</legend>
+              <label><input type="checkbox" value="improving">개선</label>
+              <label><input type="checkbox" value="steady">유지</label>
+              <label><input type="checkbox" value="weakening">악화</label>
+            </fieldset>
+          </div>
+          <div class="weekly-table" id="weekly-table">
+            <table>
+              <thead><tr><th scope="col">업종 · ETF</th><th scope="col">현재 배열</th><th scope="col">4주 전 대비</th></tr></thead>
+              <tbody id="weekly-rows"></tbody>
+            </table>
+          </div>
+          <p id="weekly-empty" class="muted" hidden>선택한 조건의 ETF가 없습니다.</p>
+        </section>
+        <section class="panel weekly-holdings" id="weekly-holdings" aria-labelledby="weekly-holdings-title" hidden>
+          <div class="section-heading">
+            <h2 id="weekly-holdings-title"></h2>
+            <button id="weekly-holdings-close" class="close" type="button">닫기</button>
+          </div>
+          <p id="weekly-holdings-meta" class="muted" role="status"></p>
+          <div class="weekly-holdings-table" id="weekly-holdings-table" hidden>
+            <table>
+              <thead><tr><th scope="col">구성종목</th><th scope="col">비중</th></tr></thead>
+              <tbody id="weekly-holdings-rows"></tbody>
+            </table>
+          </div>
+          <div class="weekly-holdings-actions">
+            <button id="weekly-holdings-more" class="close" type="button" aria-controls="weekly-holdings-table" aria-expanded="false" hidden></button>
+            <a id="weekly-holdings-source" target="_blank" rel="noopener noreferrer" hidden>원자료</a>
+            <a id="weekly-holdings-etfiq" target="_blank" rel="noopener noreferrer" hidden>ETFIQ</a>
+          </div>
+        </section>
+      </div>
     </div>
     <dialog id="weekly-chart-dialog" aria-labelledby="weekly-chart-dialog-title">
       <div class="section-heading">

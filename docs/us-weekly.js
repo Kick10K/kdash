@@ -16,6 +16,15 @@
   const publicData = "data/us-weekly/";
   const localPreview = location.protocol === "file:" || ["localhost", "127.0.0.1"].includes(location.hostname);
   let dataPath = localPreview ? "data/us-weekly-local/" : publicData;
+  const holdingsPanel = find("holdings");
+  const holdingsTable = find("holdings-table");
+  const holdingsMore = find("holdings-more");
+  const holdingsSource = find("holdings-source");
+  const holdingsEtfiq = find("holdings-etfiq");
+  const weightFormat = new Intl.NumberFormat("ko-KR", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  const holdingsLimit = 10;
+  let holdingsLoad, holdingsBook, holdingsTicker;
+  let allHoldings = false;
 
   function node(tag, content, className) {
     const el = document.createElement(tag);
@@ -31,6 +40,81 @@
 
   const signed = (value, digits = 0) => (value > 0 ? "+" : "") + value.toFixed(digits);
   const ageLabel = age => `${age.lowerBound ? "최소 " : ""}${age.days}거래일차`;
+
+  function loadHoldings() {
+    if (!holdingsLoad) {
+      holdingsLoad = new Promise((resolve, reject) => {
+        const script = node("script");
+        script.src = `${publicData}holdings.js?v=${version}`;
+        script.onload = () => { script.remove(); resolve(window.KD_WEEKLY_HOLDINGS); };
+        script.onerror = () => { script.remove(); reject(); };
+        document.head.append(script);
+      }).catch(() => {
+        holdingsLoad = undefined;
+        return null;
+      });
+    }
+    return holdingsLoad;
+  }
+
+  function renderHoldings() {
+    const {positions} = holdingsBook;
+    const shown = allHoldings ? positions : positions.slice(0, holdingsLimit);
+    const rows = shown.map(([name, ticker, weight]) => {
+      const row = node("tr"), security = node("td");
+      security.append(node("span", name));
+      if (ticker) security.append(node("div", ticker, "muted"));
+      row.append(security, node("td", `${weightFormat.format(weight)}%`));
+      return row;
+    });
+    find("holdings-rows").replaceChildren(...rows);
+    holdingsTable.scrollTop = 0;
+    holdingsTable.hidden = false;
+    holdingsMore.hidden = positions.length <= holdingsLimit;
+    holdingsMore.textContent = allHoldings ? "상위 10개만" : `전체 ${positions.length}개 보기`;
+    holdingsMore.setAttribute("aria-expanded", String(allHoldings));
+  }
+
+  async function showHoldings(fund, reveal = false) {
+    holdingsTicker = fund.ticker;
+    const title = find("holdings-title");
+    title.textContent = `${fund.ticker} 구성종목`;
+    const meta = find("holdings-meta");
+    meta.textContent = "구성종목을 불러오는 중입니다.";
+    allHoldings = false;
+    holdingsTable.hidden = holdingsMore.hidden = holdingsSource.hidden = holdingsEtfiq.hidden = true;
+    holdingsPanel.hidden = false;
+    if (reveal) title.scrollIntoView({block: "nearest"});
+    const books = await loadHoldings();
+    if (holdingsTicker !== fund.ticker || holdingsPanel.hidden) return;
+    holdingsBook = books?.[fund.ticker];
+    if (!holdingsBook) {
+      meta.textContent = "이 ETF의 구성종목 자료를 불러오지 못했습니다.";
+      return;
+    }
+    const {date, positions, source, url, basis, etfiq} = holdingsBook;
+    const basisLabel = {derived: "공시 보유자료로 비중 추정", filing: "SEC 정기 공시"}[basis];
+    meta.textContent = [`보유 기준일 ${date}`, `${positions.length}개`, basisLabel].filter(Boolean).join(" · ");
+    if (url) {
+      holdingsSource.href = url;
+      holdingsSource.textContent = source || "원자료";
+      holdingsSource.hidden = false;
+    }
+    if (etfiq) {
+      holdingsEtfiq.href = etfiq;
+      holdingsEtfiq.hidden = false;
+    }
+    renderHoldings();
+  }
+
+  holdingsMore.addEventListener("click", () => {
+    allHoldings = !allHoldings;
+    renderHoldings();
+  });
+  find("holdings-close").addEventListener("click", () => {
+    holdingsPanel.hidden = true;
+    find("rows").querySelector('[aria-pressed="true"]')?.focus();
+  });
 
   function showFund(representative, fund = representative) {
     selected = representative.ticker;
@@ -53,6 +137,7 @@
         button.setAttribute("aria-pressed", String(item === fund));
         button.addEventListener("click", () => {
           showFund(representative, item);
+          showHoldings(item);
           variants.querySelector('[aria-pressed="true"]').focus();
         });
         return button;
@@ -106,7 +191,7 @@
     const button = node("button", null, "fund-link weekly-fund");
     button.type = "button";
     button.dataset.ticker = fund.ticker;
-    button.setAttribute("aria-controls", "weekly-detail");
+    button.setAttribute("aria-controls", "weekly-detail weekly-holdings");
     button.setAttribute("aria-pressed", String(fund.ticker === selected));
     button.append(node("b", fund.name, "fund-name"), " ", node("span", fund.ticker, "ticker"));
     symbol.append(button);
@@ -135,7 +220,10 @@
     if (fund.direction) trend.append(node("div", fund.scoreChange
       ? `${signed(fund.scoreChange)}쌍` : `${signed(fund.gapChange, 2)}%p`, "muted"));
     row.append(symbol, alignment, trend);
-    row.addEventListener("click", () => showFund(fund));
+    row.addEventListener("click", () => {
+      showFund(fund);
+      showHoldings(fund, true);
+    });
     return row;
   }
 

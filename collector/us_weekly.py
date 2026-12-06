@@ -184,6 +184,10 @@ def build_weekly(existing=None, *, cache_only=False, now=None):
     publish_snapshot(histories, weeks, as_of, OUT_DIR)
     if has_archive:
         publish_snapshot(histories, weeks, as_of, LOCAL_OUT_DIR, local=True)
+    if not cache_only:
+        from us_etf_holdings import update_holdings
+
+        update_holdings(tickers, now.astimezone(NY).date())
 
 
 def publish_snapshot(histories, weeks, as_of, output, *, local=False):
