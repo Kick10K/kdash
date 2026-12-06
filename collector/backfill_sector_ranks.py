@@ -141,8 +141,9 @@ def read_json(path):
 
 
 def publish(start, end, members, cache):
-    from analyze import Panel, sector_rank_rows, sector_revision
-    from sector_rank_history import PREFIX, compact_ranks, major_sector_members, rank_snapshot, write_history_file
+    from analyze import Panel, monthly_sector_returns, previous_month_ends, sector_rank_rows, sector_revision
+    from sector_rank_history import (PREFIX, compact_ranks, major_sector_members, rank_snapshot,
+                                     with_monthly, write_history_file)
 
     indices = read_json(cache / "indices.json.gz")
     tickers = set().union(*members.values())
@@ -171,6 +172,7 @@ def publish(start, end, members, cache):
     saved = (json.loads(archive_file.read_text().removeprefix(archive_prefix).removesuffix(";"))
              if archive_file.exists() else {})
     history = {}
+    month_ends = previous_month_ends(panel.dates)
     for i, data in enumerate(days):
         day = data["date"]
         if day < start.isoformat():
@@ -179,19 +181,28 @@ def publish(start, end, members, cache):
             raise ValueError(f"{day} 이전 KRX 가격 이력 부족")
         panel.cap_last = panel.cap.loc[day].dropna()
         panel.market = {ticker: row["m"] for ticker, row in data["stocks"].items()}
-        major, _ = sector_rank_rows(panel, day, major_members, lookback=40)
-        packed_major = compact_ranks(major)
+        old = saved.get(day)
+        live = current.get(day)
+        reference = live if live and live[0] >= 20 else old
+        if reference and reference[1] == revision and len(reference) >= 4:
+            packed_major = reference[3]
+            major = None
+        else:
+            major, _ = sector_rank_rows(panel, day, major_members, lookback=40)
+            packed_major = compact_ranks(major)
+        base = month_ends.get(day)
+        returns = monthly_sector_returns(panel, day, base, members, major_members)
         if day in current:
-            current[day] = [*current[day][:3], packed_major]
+            current[day] = with_monthly([*current[day][:3], packed_major], base, returns)
             if current[day][0] >= 20:
                 continue
-        old = saved.get(day)
         if old and old[1] == revision:
-            history[day] = [*old[:3], packed_major]
+            history[day] = with_monthly([*old[:3], packed_major], base, returns)
         else:
             sectors, _ = sector_rank_rows(panel, day, members, lookback=40)
             history[day] = rank_snapshot({"sectors": sectors, "sectors_major": major,
-                                          "sector_classification_revision": revision}, 20)
+                                          "sector_classification_revision": revision,
+                                          "sector_monthly_base": base, "sector_monthly_returns": returns}, 20)
         if (i + 1) % 50 == 0:
             print(f"[과거 섹터 순위] {i+1}/{len(days)}거래일 · {day}", flush=True)
     write_history_file(archive_file, archive_prefix, history)

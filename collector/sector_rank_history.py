@@ -26,8 +26,18 @@ def compact_ranks(rows):
 
 
 def rank_snapshot(data, prior_sessions):
-    return [prior_sessions, data.get("sector_classification_revision"), compact_ranks(data["sectors"]),
-            compact_ranks(data.get("sectors_major", []))]
+    return with_monthly(
+        [prior_sessions, data.get("sector_classification_revision"), compact_ranks(data["sectors"]),
+         compact_ranks(data.get("sectors_major", []))],
+        data.get("sector_monthly_base"), data.get("sector_monthly_returns", ({}, {})))
+
+
+def with_monthly(snapshot, base, returns):
+    levels = [
+        [[*row[:7], values.get(row[0])] for row in rows]
+        for rows, values in zip(snapshot[2:4], returns)
+    ]
+    return [*snapshot[:2], *levels, base]
 
 
 def write_history_file(target, prefix, history):

@@ -6,7 +6,7 @@ function createSectorRankHistory({loadScript, mk, css, fP, esc}) {
   const colors = ["#bf4665", "#198577", "#7660bb", "#b5691c"];
   const dateLabel = day => day.slice(2).replaceAll("-", ".");
   const sizeLimit = {month: 37, week: 26, day: 25};
-  const minSessions = [20, 5, 20];
+  const minSessions = [20, 5, 20, 0];
   const selections = {middle: new Map(), major: new Map()};
   let level = "middle", selected = selections.middle;
   let history, downloaded, source, asOf, inspected, columns = [], displayed = false;
@@ -22,13 +22,19 @@ function createSectorRankHistory({loadScript, mk, css, fP, esc}) {
   }
 
   function rankColumn(day, snapshot, mode) {
-    const values = levelRows(snapshot).map(([name, original, market, r5, ex5, r20, ex20]) => ({
-      name, original, market, absolute: mode === 1 ? r5 : r20, excess: mode === 1 ? ex5 : ex20,
+    const values = levelRows(snapshot).map(([name, original, market, r5, ex5, r20, ex20, monthly]) => ({
+      name, original, market, monthly, absolute: mode === 1 ? r5 : r20, excess: mode === 1 ? ex5 : ex20,
     }));
-    const ranked = mode === 0 ? values.sort((a, b) => a.original - b.original) :
-      values.filter(row => Number.isFinite(row.excess)).sort((a, b) => b.excess - a.excess || a.original - b.original);
+    let ranked = values;
+    if (mode === 3) {
+      ranked = values.filter(row => Number.isFinite(row.monthly))
+        .sort((a, b) => b.monthly - a.monthly || a.name.localeCompare(b.name, "ko"));
+    } else if (mode !== 0) {
+      ranked = values.filter(row => Number.isFinite(row.excess))
+        .sort((a, b) => b.excess - a.excess || a.original - b.original);
+    }
     ranked.forEach((row, i) => { row.rank = i + 1; });
-    return {day, revision: snapshot[1], ranked, lookup: new Map(ranked.map(row => [row.name, row]))};
+    return {day, base: snapshot[4], revision: snapshot[1], ranked, lookup: new Map(ranked.map(row => [row.name, row]))};
   }
 
   function select(name, toggle = false) {
@@ -98,10 +104,13 @@ function createSectorRankHistory({loadScript, mk, css, fP, esc}) {
     const prior = columns[columnIndex - 1]?.lookup.get(row.name);
     const mode = Number(get("Mode").value);
     const delta = prior ? " · 직전 " + prior.rank + "위 → " + row.rank + "위" : "";
+    const metric = mode === 3
+      ? column.base + " → " + column.day + " 종가 기준 월간 수익률 " + fP(row.monthly)
+      : (mode === 1 ? "5" : "20") + "거래일 섹터 수익률 " + fP(row.absolute) +
+        " · " + (row.market === "KOSPI" ? "코스피" : "코스닥") + " 대비 " +
+        (row.excess == null ? "–" : fP(row.excess).replace("%", "%p"));
     target.textContent = column.day + " · " + row.name + " " + row.rank + "위 / " + column.ranked.length + "개" +
-      delta + " · " + (mode === 1 ? "5" : "20") + "거래일 섹터 수익률 " + fP(row.absolute) +
-      " · " + (row.market === "KOSPI" ? "코스피" : "코스닥") + " 대비 " +
-      (row.excess == null ? "–" : fP(row.excess).replace("%", "%p"));
+      delta + " · " + metric;
   }
 
   function renderSelection(summary = moves()) {
@@ -128,6 +137,7 @@ function createSectorRankHistory({loadScript, mk, css, fP, esc}) {
       }});
     }
     const table = get("Table");
+    const monthlyMode = get("Mode").value === "3";
     table.innerHTML = '<thead><tr><th scope="col">순위</th>' +
       columns.map(column => '<th scope="col" title="' + column.day + '">' + dateLabel(column.day) + '</th>').join("") +
       '</tr></thead><tbody>' + Array.from({length: maxRank}, (_, i) =>
@@ -136,9 +146,12 @@ function createSectorRankHistory({loadScript, mk, css, fP, esc}) {
           const row = column.ranked[i];
           if (!row) return "<td>–</td>";
           const active = inspected?.day === column.day && inspected.name === row.name;
+          const rate = monthlyMode ? fP(row.monthly) : "";
+          const value = rate ? '<small class="rank-monthly-rate">' + esc(rate) + '</small>' : "";
           return '<td' + colorStyle(row.name) + '><button type="button" data-sector="' + esc(row.name) +
             '" data-day="' + column.day + '" aria-pressed="' + active + '" aria-label="' +
-            esc(column.day + " " + row.rank + "위 " + row.name) + '">' + esc(row.name) + '</button></td>';
+            esc(column.day + " " + row.rank + "위 " + row.name + (rate ? " " + rate : "")) + '">' +
+            esc(row.name) + value + '</button></td>';
         }).join("") + '</tr>'
       ).join("") + '</tbody>';
     summaries(summary);
@@ -150,7 +163,7 @@ function createSectorRankHistory({loadScript, mk, css, fP, esc}) {
     const interval = get("Interval").value, mode = Number(get("Mode").value);
     const dateInput = get("Date");
     const series = Object.entries(history).filter(([, snapshot]) =>
-      snapshot[0] >= minSessions[mode] && levelRows(snapshot).length);
+      snapshot[0] >= minSessions[mode] && levelRows(snapshot).some(row => mode !== 3 || Number.isFinite(row[7])));
     dateInput.min = series[0]?.[0] || "";
     dateInput.max = asOf;
     if (dateInput.value > asOf || dateInput.value < dateInput.min) dateInput.value = "";
@@ -248,6 +261,9 @@ function createSectorRankHistory({loadScript, mk, css, fP, esc}) {
         .sort(([a], [b]) => a.localeCompare(b)));
       get("Level").querySelector('[data-level="major"]').disabled =
         !Object.values(history).some(snapshot => snapshot[3]?.length);
+      const monthlyAvailable = Object.values(history).some(snapshot => snapshot[4]);
+      get("Mode").querySelector('[value="3"]').disabled = !monthlyAvailable;
+      if (!monthlyAvailable) get("Mode").value = "0";
       refreshChoices();
       render();
     } catch {
