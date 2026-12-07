@@ -8,13 +8,13 @@
 <link rel="stylesheet" href="market-nav.css?v=2">
 <link rel="stylesheet" href="sector-rank-view.css?v=2">
 <script>
-const kdSectionLinks = new Set(["#sector", "#sectorRanks", "#sectorTurnover", "#flow"]);
+const kdSectionLinks = new Set(["#sectorTurnover", "#sectorRotation", "#sectorJointFlow", "#sectorRanks", "#sectorLeadership", "#etfTrends", "#sectorTrends", "#sector", "#flow"]);
 document.documentElement.dataset.koreaView =
   new URLSearchParams(location.search).get("view") === "sector" || kdSectionLinks.has(location.hash) ? "sector" : "market";
 </script>
 <style>
 html[data-korea-view="sector"] #market,
-html[data-korea-view="market"] :is(#sector,#sectorRanks,#sectorTurnover,#flow,#tabs){display:none}
+html[data-korea-view="market"] :is(#koreaSector,#flow,#tabs){display:none}
 :root{
   --bg:#f3f5f8; --panel:#ffffff; --panel2:#f7f9fc; --line:#dfe4ec; --fg:#18202c; --muted:#5f6b7c; --faint:#8b96a6;
   --accent:#1d4f86; --accent-soft:#e3edf8;
@@ -54,7 +54,7 @@ button,select,input,textarea{font:inherit;color:inherit}
 .ib{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:6px 10px;cursor:pointer}
 .ib:hover{border-color:var(--accent)}
 .ib:disabled{opacity:.4;cursor:default}
-nav.tabs{display:flex;gap:4px;overflow-x:auto;margin-left:auto}
+nav.tabs{display:flex;gap:4px;overflow-x:auto;margin-left:auto;max-width:100%}
 nav.tabs a{padding:6px 12px;border-radius:999px;color:var(--muted);text-decoration:none;font-weight:600;white-space:nowrap}
 nav.tabs a:hover,nav.tabs a.on{background:var(--accent-soft);color:var(--accent)}
 .banner{background:var(--warn-soft);color:var(--warn);border:1px solid color-mix(in srgb,var(--warn) 40%,transparent);padding:8px 12px;border-radius:8px;margin-top:12px;font-size:13px}
@@ -147,7 +147,6 @@ td.sum{background:var(--sum-bg)}
 details.crit{margin-top:10px;font-size:12.5px;color:var(--muted)}
 details.crit summary{cursor:pointer;font-weight:600}
 .risk{font-weight:700;padding:3px 10px;border-radius:999px}
-#etfTrends{margin-bottom:12px}
 #kosdaqSectorTrends{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
 .etf-trend-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}
 .etf-trend-card{min-width:0;padding:9px;border:1px solid var(--line);border-radius:8px;background:var(--panel2)}
@@ -170,11 +169,9 @@ details.crit summary{cursor:pointer;font-weight:600}
   .etf-trend-top .chip{padding-inline:5px}
 }
 @media(max-width:340px){.etf-trend-grid{grid-template-columns:1fr}}
-.rotation{margin-top:16px}
-#sectorRotation,#sectorJointFlow{scroll-margin-top:130px}
+#koreaSector > .panel{margin-top:24px;scroll-margin-top:calc(var(--korea-bar-height,70px) + 8px)}
 .rotation-controls,.sim-controls{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
 .sim-controls label{display:inline-flex;align-items:center;gap:5px}
-.sector-joint-flow{margin-top:16px}
 .sector-joint-flow .tw{max-height:310px;overflow:auto}
 .sector-joint-flow th,.sector-joint-flow td{padding:6px 8px}
 .sector-joint-flow tbody th{position:static;background:transparent;color:var(--fg)}
@@ -266,8 +263,10 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
       <button class="ib" id="next" aria-label="다음 거래일">▶</button>
       <button class="ib" id="latest" aria-label="최신 데이터 불러오기">최신 데이터</button>
     </div>
-    <nav class="tabs" id="tabs">
-      <a href="#sector">순위·패턴</a><a href="#sectorRanks">순위 변화</a><a href="#sectorTurnover">거래대금</a><a href="#flow">기관 수급</a>
+    <nav class="tabs" id="tabs" aria-label="한국 섹터 화면 바로가기">
+      <a href="#sectorTurnover">거래대금</a><a href="#sectorRotation">섹터 간 이동</a><a href="#sectorJointFlow">동반 순매수·순매도</a>
+      <a href="#sectorRanks">순위 변화</a><a href="#sectorLeadership">주도섹터</a><a href="#etfTrends">업종 ETF</a>
+      <a href="#sectorTrends">섹터 추세</a><a href="#sector">순위·패턴</a><a href="#flow">기관 수급</a>
     </nav>
   </div>
 </header>
@@ -374,87 +373,39 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
     </div>
   </section>
 
-  <!-- ================= 섹터 ================= -->
-  <section class="sec" id="sector">
-    <div class="sh"><h2>섹터 순위 · 패턴</h2><span class="meta">대표주(시총 상위 최대 12종목) 동일가중 · 시장 대비 초과수익 기준</span>
-      <button type="button" class="ib" id="jumpSectorJointFlow">외국인·기관 동반 수급 보기</button></div>
-    <section class="panel" id="etfTrends" aria-labelledby="etfTrendTitle">
+  <div id="koreaSector">
+    <section class="sec" id="sectorTurnover" aria-labelledby="sectorTurnoverTitle">
       <div class="sh">
-        <div><h3 id="etfTrendTitle">업종 ETF 추세</h3><div class="sub" id="etfTrendMeta" aria-live="polite"></div></div>
-        <div class="seg" id="etfTrendMarket" role="group" aria-label="업종 ETF 시장">
-          <button type="button" class="on" data-value="KS" aria-pressed="true">코스피</button>
-          <button type="button" data-value="KQ" aria-pressed="false">코스닥</button>
-          <button type="button" data-value="KR" aria-pressed="false">국내 테마·업종</button>
-        </div>
-      </div>
-      <div class="etf-trend-grid" id="etfTrendCards"></div>
-      <section id="kosdaqSectorTrends" aria-labelledby="kosdaqSectorTrendTitle" hidden>
-        <div class="sh">
-          <h3 id="kosdaqSectorTrendTitle">코스닥150 업종지수</h3>
-          <span class="meta">업종을 눌러 차트 보기 · 종가 및 이동평균(포인트)</span>
-        </div>
-        <div class="etf-trend-grid" id="kosdaqSectorTrendCards"></div>
-        <section class="panel" id="kosdaqIndexDetail" aria-labelledby="kosdaqIndexTitle" hidden>
-          <div class="sh">
-            <div><h3 id="kosdaqIndexTitle" tabindex="-1"></h3><div class="sub" id="kosdaqIndexMeta"></div></div>
-            <button class="ib" id="kosdaqIndexClose" type="button">닫기</button>
+        <div><h2 id="sectorTurnoverTitle">섹터 거래대금</h2>
+          <div class="sub" id="sectorTurnoverMeta" role="status"></div></div>
+        <div class="rank-controls">
+          <div class="seg" id="sectorTurnoverLevel" role="group" aria-label="거래대금 섹터 분류">
+            <button type="button" data-level="major" aria-pressed="false">대분류</button>
+            <button type="button" class="on" data-level="middle" aria-pressed="true">중분류</button>
           </div>
-          <div class="cv tall"><canvas id="kosdaqIndexChart" role="img" aria-label="일별 업종지수와 5·20·60거래일 이동평균 추이"></canvas></div>
-        </section>
-      </section>
-      <details class="crit">
-        <summary>대상과 판정 기준</summary>
-        <p>코스피와 코스닥에는 각각 코스피200·코스닥150을 추종하는 기준 ETF와 해당 지수의 일부 업종을 추종하는 ETF를 표시합니다. 국내 테마·업종에는 두 시장에 걸칠 수 있는 반도체, 자동차, 로봇, 2차전지, 방산, 화장품 ETF를 표시합니다. 코스닥 탭에서는 한국거래소의 코스닥150 업종지수 7개도 함께 볼 수 있습니다.</p>
-        <p>한국거래소의 ETF 및 지수 장 마감 종가를 기준일 포함 5·20·60거래일 동안 각각 단순 평균합니다. 5일선 &gt; 20일선 &gt; 60일선이면 정배열, 5일선 &lt; 20일선 &lt; 60일선이면 역배열, 나머지는 혼조입니다. 기준일까지 종가가 충분하지 않으면 자료 부족으로 표시합니다. 등락률은 전 거래일 종가 대비입니다.</p>
-      </details>
-    </section>
-    <div class="grid g4" id="secCards"></div>
-    <section class="panel sector-card-detail" id="sectorCardDetail" aria-labelledby="sectorCardTitle" hidden>
-      <div class="sh"><div><h3 id="sectorCardTitle" tabindex="-1"></h3><div class="sub" id="sectorCardMeta"></div></div>
-        <button type="button" class="ib" id="sectorCardClose">닫기</button></div>
-      <div class="tw scroll-y"><table id="sectorCardStocks"></table></div>
-    </section>
-    <section class="panel sector-joint-flow" id="sectorJointFlow" aria-labelledby="sectorJointFlowTitle" tabindex="-1">
-      <h3 id="sectorJointFlowTitle">외국인·기관 동반 순매수·순매도</h3>
-      <div class="rotation-controls">
-        <div class="seg" id="sectorJointMarket" role="group" aria-label="동반 수급 시장">
-          <button type="button" class="on" data-value="KS" aria-pressed="true">코스피</button>
-          <button type="button" data-value="KQ" aria-pressed="false">코스닥</button>
-        </div>
-        <div class="seg" id="sectorJointPeriod" role="group" aria-label="동반 수급 기간">
-          <button type="button" class="on" data-value="1" aria-pressed="true">당일</button>
-          <button type="button" data-value="5" aria-pressed="false">5거래일</button>
-          <button type="button" data-value="20" aria-pressed="false">20거래일</button>
-        </div>
-        <div class="seg" id="sectorJointLevel" role="group" aria-label="동반 수급 분류">
-          <button type="button" data-value="major" aria-pressed="false">대분류</button>
-          <button type="button" class="on" data-value="middle" aria-pressed="true">중분류</button>
+          <select class="ib" id="sectorTurnoverWindow" aria-label="거래대금 표시 기간">
+            <option value="10">10거래일</option><option value="20" selected>20거래일</option><option value="60">60거래일</option>
+          </select>
         </div>
       </div>
-      <div class="sh">
-        <div class="seg" id="sectorJointSide" role="group" aria-label="동반 수급 방향">
-          <button type="button" class="on" data-value="buy" aria-pressed="true">동반 순매수</button>
-          <button type="button" data-value="sell" aria-pressed="false">동반 순매도</button>
+      <div class="panel">
+        <p class="sub turnover-legend">
+          <span><i class="turnover-up"></i>직전 20거래일 평균 초과</span>
+          <span><i class="turnover-down"></i>직전 20거래일 평균 미만</span>
+          <span>거래대금 배율 · 1.00 = 평균</span>
+        </p>
+        <div class="tw" id="sectorTurnoverViewport" role="region" aria-label="섹터 거래대금 배율표" tabindex="0" hidden>
+          <table id="sectorTurnoverTable" data-fixed-order></table>
         </div>
-        <label><input id="sectorJointIncludeSingle" type="checkbox"> 한쪽만 해당하는 섹터 포함</label>
+        <details class="crit"><summary>집계 기준</summary>
+          <p>각 날짜의 섹터 거래대금을 그날을 제외한 직전 20거래일 평균으로 나눈 배율입니다. 표시 기간을 바꿔도 배율 기준은 동일합니다. 비교에 필요한 20일 자료가 없으면 빈 칸으로 표시합니다.</p>
+          <p>한국거래소 코스피·코스닥 종목의 실제 거래대금을 합산합니다. 종목은 확정된 주 섹터 한 곳에 반영하며, 미분류 종목은 섹터에서 제외합니다. 시장 비중의 분모는 미분류를 포함한 코스피·코스닥의 전체 종목 거래대금입니다. 거래대금은 원화 기준입니다.</p>
+        </details>
       </div>
-      <div class="sub" id="sectorJointMeta" role="status"></div>
-      <div class="tw" id="sectorJointResults" hidden><table aria-labelledby="sectorJointFlowTitle">
-        <thead><tr><th scope="col" class="l">섹터</th><th scope="col">외국인</th><th scope="col">기관 전체</th><th scope="col">구분</th></tr></thead>
-        <tbody id="sectorJointRows"></tbody></table></div>
-      <section class="rotation-detail" id="sectorJointDetail" aria-labelledby="sectorJointDetailTitle" hidden>
-        <div class="sh">
-          <h3 id="sectorJointDetailTitle" tabindex="-1"></h3>
-          <button type="button" class="ib" id="sectorJointDetailClose">닫기</button>
-        </div>
-        <div id="sectorJointDetailBody" aria-live="polite"></div>
-      </section>
-      <details class="crit"><summary>집계 기준</summary>
-        <p>선택한 시장·기간·분류에서 외국인과 기관 전체의 섹터별 실제 순매수대금(매수대금−매도대금)을 비교합니다. 두 주체가 모두 순매수하거나 모두 순매도한 섹터를 각각 표시합니다. 동반 섹터를 먼저 표시하며, 각 구분에서 같은 방향의 순매수액 또는 순매도액 합계가 큰 순으로 정렬합니다. 5·20거래일은 기간 누적입니다.</p>
-      </details>
     </section>
-    <div class="panel rotation" id="sectorRotation">
-      <h3>섹터 간 이동</h3>
+
+    <section class="panel rotation" id="sectorRotation" aria-labelledby="sectorRotationTitle">
+      <h3 id="sectorRotationTitle">섹터 간 이동</h3>
       <div class="rotation-controls">
         <div class="seg" id="rotationMarket" role="group" aria-label="섹터 이동 시장">
           <button type="button" class="on" data-value="KS" aria-pressed="true">코스피</button>
@@ -511,132 +462,186 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
         <p>시총 대비는 기간 실제 순매수대금을 기간 시작 직전 거래일 장 마감 기준 섹터 시가총액으로 나눈 값입니다. 기초 시총은 당시 해당 시장의 섹터 구성 종목을 합산합니다. 기간 중 신규 상장 종목의 순매수대금은 기간 수급에 포함되며 기초 시총에는 해당 종목의 값이 없습니다. ‘기타’의 비율은 포함된 섹터의 순매수대금 합계를 기초 시총 합계로 나눕니다.</p>
         <p>차트는 양쪽에서 금액이 큰 6개 섹터를 따로 표시합니다. 두 방향의 합계가 다르면 차액을 회색으로 표시합니다. 연결선은 표시 금액을 비례 배분한 추정치입니다.</p>
       </details>
-    </div>
-    <div class="sh" style="margin-top:18px"><h3>섹터 추세 <span class="sub">첫 거래일 100 기준 20일 누적</span></h3>
-      <div class="sector-chart-controls">
-        <span class="meta">차트 칸을 고른 뒤 아래 표에서 섹터를 누르면 해당 차트가 바뀝니다.</span>
-        <button type="button" class="ib" id="secChartReset" aria-controls="secCharts" disabled>초기화</button>
-      </div>
-    </div>
-    <div class="grid" id="secCharts"></div>
-    <dialog class="panel sector-chart-dialog" id="secChartMembers" aria-labelledby="secChartMembersTitle">
-      <div class="sh"><div><h3 id="secChartMembersTitle"></h3><div class="sub" id="secChartMembersMeta" role="status"></div></div>
-        <form method="dialog"><button class="ib" autofocus>닫기</button></form></div>
-      <div class="tw" id="secChartMembersTable" hidden><table id="secChartMembersRows"></table></div>
-    </dialog>
-    <div class="tw scroll-y" style="margin-top:12px"><table id="secTbl"></table></div>
+    </section>
 
-    <div class="panel" style="margin-top:16px">
-      <div class="sh"><div><h3>주도섹터 트렌드</h3><div class="sub" id="bubMeta"></div></div>
+    <section class="panel sector-joint-flow" id="sectorJointFlow" aria-labelledby="sectorJointFlowTitle" tabindex="-1">
+      <h3 id="sectorJointFlowTitle">외국인·기관 동반 순매수·순매도</h3>
+      <div class="rotation-controls">
+        <div class="seg" id="sectorJointMarket" role="group" aria-label="동반 수급 시장">
+          <button type="button" class="on" data-value="KS" aria-pressed="true">코스피</button>
+          <button type="button" data-value="KQ" aria-pressed="false">코스닥</button>
+        </div>
+        <div class="seg" id="sectorJointPeriod" role="group" aria-label="동반 수급 기간">
+          <button type="button" class="on" data-value="1" aria-pressed="true">당일</button>
+          <button type="button" data-value="5" aria-pressed="false">5거래일</button>
+          <button type="button" data-value="20" aria-pressed="false">20거래일</button>
+        </div>
+        <div class="seg" id="sectorJointLevel" role="group" aria-label="동반 수급 분류">
+          <button type="button" data-value="major" aria-pressed="false">대분류</button>
+          <button type="button" class="on" data-value="middle" aria-pressed="true">중분류</button>
+        </div>
+      </div>
+      <div class="sh">
+        <div class="seg" id="sectorJointSide" role="group" aria-label="동반 수급 방향">
+          <button type="button" class="on" data-value="buy" aria-pressed="true">동반 순매수</button>
+          <button type="button" data-value="sell" aria-pressed="false">동반 순매도</button>
+        </div>
+        <label><input id="sectorJointIncludeSingle" type="checkbox"> 한쪽만 해당하는 섹터 포함</label>
+      </div>
+      <div class="sub" id="sectorJointMeta" role="status"></div>
+      <div class="tw" id="sectorJointResults" hidden><table aria-labelledby="sectorJointFlowTitle">
+        <thead><tr><th scope="col" class="l">섹터</th><th scope="col">외국인</th><th scope="col">기관 전체</th><th scope="col">구분</th></tr></thead>
+        <tbody id="sectorJointRows"></tbody></table></div>
+      <section class="rotation-detail" id="sectorJointDetail" aria-labelledby="sectorJointDetailTitle" hidden>
+        <div class="sh">
+          <h3 id="sectorJointDetailTitle" tabindex="-1"></h3>
+          <button type="button" class="ib" id="sectorJointDetailClose">닫기</button>
+        </div>
+        <div id="sectorJointDetailBody" aria-live="polite"></div>
+      </section>
+      <details class="crit"><summary>집계 기준</summary>
+        <p>선택한 시장·기간·분류에서 외국인과 기관 전체의 섹터별 실제 순매수대금(매수대금−매도대금)을 비교합니다. 두 주체가 모두 순매수하거나 모두 순매도한 섹터를 각각 표시합니다. 동반 섹터를 먼저 표시하며, 각 구분에서 같은 방향의 순매수액 또는 순매도액 합계가 큰 순으로 정렬합니다. 5·20거래일은 기간 누적입니다.</p>
+      </details>
+    </section>
+
+    <section class="sec" id="sectorRanks" aria-labelledby="sectorRanksTitle">
+      <div class="sh"><div><h2 id="sectorRanksTitle">섹터 순위 변화</h2><div class="sub" id="sectorRanksMeta" role="status"></div></div>
+        <div class="rank-controls">
+          <div class="seg" id="sectorRanksLevel" role="group" aria-label="섹터 순위 분류">
+            <button type="button" data-level="major" aria-pressed="false">대분류</button>
+            <button type="button" data-level="middle" class="on" aria-pressed="true">중분류</button>
+          </div>
+          <select class="ib" id="sectorRanksInterval" aria-label="순위 표의 시간 간격">
+            <option value="week" selected>주간 · 최근 52주</option><option value="month">월간 · 3년</option><option value="day">일간 · 최근 25거래일</option>
+          </select>
+          <select class="ib" id="sectorRanksMode" aria-label="섹터 순위 기준">
+            <option value="6" selected>2개월 누적 수익률</option><option value="4">3개월 누적 수익률</option><option value="3">월간 수익률</option><option value="0">종합 순위</option><option value="1">5거래일 초과수익</option><option value="2">20거래일 초과수익</option>
+          </select>
+          <label class="sub">조회일 <input class="ib" type="date" id="sectorRanksDate" aria-label="섹터 순위 조회일"></label>
+        </div>
+      </div>
+      <div class="panel" id="sectorRanksContent" hidden>
+        <p class="sub" id="sectorRanksComparison"></p>
+        <div class="rank-summary">
+          <section><h3 id="sectorRanksRiseTitle">상위권 진입</h3><ul id="sectorRanksRise"></ul></section>
+          <section><h3 id="sectorRanksTopTitle">주도 지속</h3><ul id="sectorRanksTop"></ul></section>
+          <section><h3 id="sectorRanksFallTitle">상위권 이탈</h3><ul id="sectorRanksFall"></ul></section>
+        </div>
+        <div class="rank-controls">
+          <select class="ib" id="sectorRanksAdd" aria-label="섹터 경로 추가"><option value="">섹터 경로 추가</option></select>
+          <div class="rank-selections" id="sectorRanksSelections" aria-label="선택한 섹터 경로"></div>
+        </div>
+        <div class="rank-chart-frame" id="sectorRanksChartFrame" hidden>
+          <div class="rank-chart-viewport" id="sectorRanksChartViewport">
+            <div class="rank-chart-content" id="sectorRanksChartContent">
+              <canvas id="sectorRanksChart" role="img" aria-label="선택 섹터의 시점별 순위 추이"></canvas>
+            </div>
+          </div>
+          <div id="sectorRanksChartAxis" class="rank-chart-axis" aria-hidden="true"></div>
+        </div>
+        <p class="rank-chart-sync sub"><span>표를 좌우로 스크롤하면 차트도 같은 날짜 구간으로 이동합니다.</span><span id="sectorRanksSyncDate"></span></p>
+        <div id="sectorRanksDetailRow" hidden>
+          <span id="sectorRanksDetail" role="status"></span>
+          <button type="button" class="ib" id="sectorRanksMembersOpen" aria-haspopup="dialog"
+            aria-controls="sectorRanksMembersDialog" hidden>구성 종목·비중</button>
+        </div>
+        <dialog class="panel sector-chart-dialog" id="sectorRanksMembersDialog" aria-labelledby="sectorRanksMembersTitle">
+          <div class="sh"><div><h3 id="sectorRanksMembersTitle"></h3>
+            <div id="sectorRanksMembersMeta" class="sub" role="status"></div></div>
+            <form method="dialog"><button class="ib" autofocus>닫기</button></form>
+          </div>
+          <p id="sectorRanksMembersNote" class="sub"></p>
+          <div class="tw">
+            <table id="sectorRanksMembersTable" data-fixed-order>
+              <thead><tr><th scope="col" class="c">순서</th><th scope="col" class="l">종목</th>
+                <th scope="col">시작일 시총(억원)</th><th scope="col">비중</th></tr></thead>
+              <tbody id="sectorRanksMembersBody"></tbody>
+            </table>
+          </div>
+        </dialog>
+        <div class="tw" id="sectorRanksViewport" role="region" aria-label="시점별 섹터 순위표" tabindex="0">
+          <table id="sectorRanksTable" data-fixed-order aria-label="날짜별 전체 섹터 순위"></table>
+        </div>
+        <details class="crit">
+          <summary>순위와 색상 기준</summary>
+          <p>열은 해당 주·월의 마지막 저장 거래일입니다. 조회일을 고르면 해당 날짜까지의 순위만 표시합니다. 날짜를 비우면 대시보드 기준일을 사용합니다. 순위표에서 섹터를 누르면 같은 섹터의 경로가 차트와 표에 같은 색으로 표시됩니다. 최대 4개까지 비교할 수 있습니다.</p>
+          <p>대분류·중분류 모두 기간 시작일의 시가총액을 비중으로 사용합니다. 시작일과 기준일 가격 및 시작일 시총을 확인할 수 있는 소속 종목이 2개 이상이면 계산합니다. 대분류 안에서 여러 중분류에 속한 종목은 한 번만 반영합니다. 배당은 제외하고, 주식병합 등으로 종가 간 등락률과 거래소 기준가 대비 등락률이 다를 때는 거래소 등락률을 사용합니다.</p>
+          <p>월간·2개월·3개월 수익률은 기준일이 속한 달의 1·2·3개월 전 월말 종가를 기준으로 계산합니다. 5·20거래일 초과수익은 시총 가중 수익률에서 비교지수의 수익률을 뺀 값입니다. 종합 순위는 20·5·3거래일 초과수익의 백분위에 각각 35%·30%·15%, 20일 이동평균선 위에 있는 구성 종목 비율의 백분위에 20%를 반영합니다.</p>
+          <p>월간 보기에서 월간·2개월·3개월 수익률을 선택하면 최근 완료된 3개월의 월말 순위를 비교합니다. 상위 25%에 든 섹터를 상위권으로 봅니다. 주도 지속은 최근 2개월 연속 상위권이며, 3개월 연속 섹터를 먼저 표시합니다. 상위권 이탈은 2개월 연속 상위권이던 섹터가 최신 완료 월에 상위권 밖으로 내려간 경우입니다.</p>
+          <p>그 외 화면에서 하위권 반등은 두 시점 전 하위 25%에서 현재까지 5계단 이상 오른 경우입니다. 상위권 이탈은 두 시점 전 5위 안에 있다가 현재 5위 밖으로 내려간 경우입니다. 상위 5위 점유에는 현재 상위 5개 섹터가 최근 최대 5개 시점의 상위 5위에 들어간 횟수를 표시합니다.</p>
+          <p>과거 복원분은 2026년 12월 작업 당시 kdash의 섹터 분류표를 KRX 과거 시세에 적용하고, 같은 기준으로 과거 순위를 계산합니다. 과거에만 상장됐거나 지금 분류표에 없는 종목은 반영되지 않을 수 있습니다. 순위는 가격 기준 상대강도를 보여줍니다. <a href="https://github.com/FinanceData/marcap" target="_blank" rel="noopener noreferrer">KRX 과거 시세 보관 자료</a></p>
+        </details>
+      </div>
+    </section>
+
+    <section class="panel" id="sectorLeadership" aria-labelledby="sectorLeadershipTitle">
+      <div class="sh"><div><h3 id="sectorLeadershipTitle">주도섹터 트렌드</h3><div class="sub" id="bubMeta"></div></div>
         <div class="seg" id="bubWin"><button data-w="10">10일</button><button data-w="20" class="on">20일</button><button data-w="40">40일</button></div>
       </div>
       <div class="chips" id="bubCls" style="margin-bottom:8px"></div>
       <div class="cv" style="height:420px"><canvas id="bubChart"></canvas></div>
       <div class="muted-note">가로: 기간 내 출현일수(사모·연기금·투신 순매수 상위20에 섹터 종목이 등장한 날) · 세로: 출현일 대표종목 3기관 합산강도 평균(%) · 원 크기: 현재 상승확산 · <b>점을 누르면 아래에 종목이 나옵니다</b></div>
       <div id="bubDetail" style="margin-top:12px"></div>
-    </div>
-  </section>
+    </section>
 
-  <section class="sec" id="sectorRanks" aria-labelledby="sectorRanksTitle">
-    <div class="sh"><div><h2 id="sectorRanksTitle">섹터 순위 변화</h2><div class="sub" id="sectorRanksMeta" role="status"></div></div>
-      <div class="rank-controls">
-        <div class="seg" id="sectorRanksLevel" role="group" aria-label="섹터 순위 분류">
-          <button type="button" data-level="major" aria-pressed="false">대분류</button>
-          <button type="button" data-level="middle" class="on" aria-pressed="true">중분류</button>
+    <section class="panel" id="etfTrends" aria-labelledby="etfTrendTitle">
+      <div class="sh">
+        <div><h3 id="etfTrendTitle">업종 ETF 추세</h3><div class="sub" id="etfTrendMeta" aria-live="polite"></div></div>
+        <div class="seg" id="etfTrendMarket" role="group" aria-label="업종 ETF 시장">
+          <button type="button" class="on" data-value="KS" aria-pressed="true">코스피</button>
+          <button type="button" data-value="KQ" aria-pressed="false">코스닥</button>
+          <button type="button" data-value="KR" aria-pressed="false">국내 테마·업종</button>
         </div>
-        <select class="ib" id="sectorRanksInterval" aria-label="순위 표의 시간 간격">
-          <option value="week" selected>주간 · 최근 52주</option><option value="month">월간 · 3년</option><option value="day">일간 · 최근 25거래일</option>
-        </select>
-        <select class="ib" id="sectorRanksMode" aria-label="섹터 순위 기준">
-          <option value="6" selected>2개월 누적 수익률</option><option value="4">3개월 누적 수익률</option><option value="3">월간 수익률</option><option value="0">종합 순위</option><option value="1">5거래일 초과수익</option><option value="2">20거래일 초과수익</option>
-        </select>
-        <label class="sub">조회일 <input class="ib" type="date" id="sectorRanksDate" aria-label="섹터 순위 조회일"></label>
       </div>
-    </div>
-    <div class="panel" id="sectorRanksContent" hidden>
-      <p class="sub" id="sectorRanksComparison"></p>
-      <div class="rank-summary">
-        <section><h3 id="sectorRanksRiseTitle">상위권 진입</h3><ul id="sectorRanksRise"></ul></section>
-        <section><h3 id="sectorRanksTopTitle">주도 지속</h3><ul id="sectorRanksTop"></ul></section>
-        <section><h3 id="sectorRanksFallTitle">상위권 이탈</h3><ul id="sectorRanksFall"></ul></section>
-      </div>
-      <div class="rank-controls">
-        <select class="ib" id="sectorRanksAdd" aria-label="섹터 경로 추가"><option value="">섹터 경로 추가</option></select>
-        <div class="rank-selections" id="sectorRanksSelections" aria-label="선택한 섹터 경로"></div>
-      </div>
-      <div class="rank-chart-frame" id="sectorRanksChartFrame" hidden>
-        <div class="rank-chart-viewport" id="sectorRanksChartViewport">
-          <div class="rank-chart-content" id="sectorRanksChartContent">
-            <canvas id="sectorRanksChart" role="img" aria-label="선택 섹터의 시점별 순위 추이"></canvas>
+      <div class="etf-trend-grid" id="etfTrendCards"></div>
+      <section id="kosdaqSectorTrends" aria-labelledby="kosdaqSectorTrendTitle" hidden>
+        <div class="sh">
+          <h3 id="kosdaqSectorTrendTitle">코스닥150 업종지수</h3>
+          <span class="meta">업종을 눌러 차트 보기 · 종가 및 이동평균(포인트)</span>
+        </div>
+        <div class="etf-trend-grid" id="kosdaqSectorTrendCards"></div>
+        <section class="panel" id="kosdaqIndexDetail" aria-labelledby="kosdaqIndexTitle" hidden>
+          <div class="sh">
+            <div><h3 id="kosdaqIndexTitle" tabindex="-1"></h3><div class="sub" id="kosdaqIndexMeta"></div></div>
+            <button class="ib" id="kosdaqIndexClose" type="button">닫기</button>
           </div>
-        </div>
-        <div id="sectorRanksChartAxis" class="rank-chart-axis" aria-hidden="true"></div>
-      </div>
-      <p class="rank-chart-sync sub"><span>표를 좌우로 스크롤하면 차트도 같은 날짜 구간으로 이동합니다.</span><span id="sectorRanksSyncDate"></span></p>
-      <div id="sectorRanksDetailRow" hidden>
-        <span id="sectorRanksDetail" role="status"></span>
-        <button type="button" class="ib" id="sectorRanksMembersOpen" aria-haspopup="dialog"
-          aria-controls="sectorRanksMembersDialog" hidden>구성 종목·비중</button>
-      </div>
-      <dialog class="panel sector-chart-dialog" id="sectorRanksMembersDialog" aria-labelledby="sectorRanksMembersTitle">
-        <div class="sh"><div><h3 id="sectorRanksMembersTitle"></h3>
-          <div id="sectorRanksMembersMeta" class="sub" role="status"></div></div>
-          <form method="dialog"><button class="ib" autofocus>닫기</button></form>
-        </div>
-        <p id="sectorRanksMembersNote" class="sub"></p>
-        <div class="tw">
-          <table id="sectorRanksMembersTable" data-fixed-order>
-            <thead><tr><th scope="col" class="c">순서</th><th scope="col" class="l">종목</th>
-              <th scope="col">시작일 시총(억원)</th><th scope="col">비중</th></tr></thead>
-            <tbody id="sectorRanksMembersBody"></tbody>
-          </table>
-        </div>
-      </dialog>
-      <div class="tw" id="sectorRanksViewport" role="region" aria-label="시점별 섹터 순위표" tabindex="0">
-        <table id="sectorRanksTable" data-fixed-order aria-label="날짜별 전체 섹터 순위"></table>
-      </div>
+          <div class="cv tall"><canvas id="kosdaqIndexChart" role="img" aria-label="일별 업종지수와 5·20·60거래일 이동평균 추이"></canvas></div>
+        </section>
+      </section>
       <details class="crit">
-        <summary>순위와 색상 기준</summary>
-        <p>열은 해당 주·월의 마지막 저장 거래일입니다. 조회일을 고르면 해당 날짜까지의 순위만 표시합니다. 날짜를 비우면 대시보드 기준일을 사용합니다. 순위표에서 섹터를 누르면 같은 섹터의 경로가 차트와 표에 같은 색으로 표시됩니다. 최대 4개까지 비교할 수 있습니다.</p>
-        <p>대분류·중분류 모두 기간 시작일의 시가총액을 비중으로 사용합니다. 시작일과 기준일 가격 및 시작일 시총을 확인할 수 있는 소속 종목이 2개 이상이면 계산합니다. 대분류 안에서 여러 중분류에 속한 종목은 한 번만 반영합니다. 배당은 제외하고, 주식병합 등으로 종가 간 등락률과 거래소 기준가 대비 등락률이 다를 때는 거래소 등락률을 사용합니다.</p>
-        <p>월간·2개월·3개월 수익률은 기준일이 속한 달의 1·2·3개월 전 월말 종가를 기준으로 계산합니다. 5·20거래일 초과수익은 시총 가중 수익률에서 비교지수의 수익률을 뺀 값입니다. 종합 순위는 20·5·3거래일 초과수익의 백분위에 각각 35%·30%·15%, 20일 이동평균선 위에 있는 구성 종목 비율의 백분위에 20%를 반영합니다.</p>
-        <p>월간 보기에서 월간·2개월·3개월 수익률을 선택하면 최근 완료된 3개월의 월말 순위를 비교합니다. 상위 25%에 든 섹터를 상위권으로 봅니다. 주도 지속은 최근 2개월 연속 상위권이며, 3개월 연속 섹터를 먼저 표시합니다. 상위권 이탈은 2개월 연속 상위권이던 섹터가 최신 완료 월에 상위권 밖으로 내려간 경우입니다.</p>
-        <p>그 외 화면에서 하위권 반등은 두 시점 전 하위 25%에서 현재까지 5계단 이상 오른 경우입니다. 상위권 이탈은 두 시점 전 5위 안에 있다가 현재 5위 밖으로 내려간 경우입니다. 상위 5위 점유에는 현재 상위 5개 섹터가 최근 최대 5개 시점의 상위 5위에 들어간 횟수를 표시합니다.</p>
-        <p>과거 복원분은 2026년 12월 작업 당시 kdash의 섹터 분류표를 KRX 과거 시세에 적용하고, 같은 기준으로 과거 순위를 계산합니다. 과거에만 상장됐거나 지금 분류표에 없는 종목은 반영되지 않을 수 있습니다. 순위는 가격 기준 상대강도를 보여줍니다. <a href="https://github.com/FinanceData/marcap" target="_blank" rel="noopener noreferrer">KRX 과거 시세 보관 자료</a></p>
+        <summary>대상과 판정 기준</summary>
+        <p>코스피와 코스닥에는 각각 코스피200·코스닥150을 추종하는 기준 ETF와 해당 지수의 일부 업종을 추종하는 ETF를 표시합니다. 국내 테마·업종에는 두 시장에 걸칠 수 있는 반도체, 자동차, 로봇, 2차전지, 방산, 화장품 ETF를 표시합니다. 코스닥 탭에서는 한국거래소의 코스닥150 업종지수 7개도 함께 볼 수 있습니다.</p>
+        <p>한국거래소의 ETF 및 지수 장 마감 종가를 기준일 포함 5·20·60거래일 동안 각각 단순 평균합니다. 5일선 &gt; 20일선 &gt; 60일선이면 정배열, 5일선 &lt; 20일선 &lt; 60일선이면 역배열, 나머지는 혼조입니다. 기준일까지 종가가 충분하지 않으면 자료 부족으로 표시합니다. 등락률은 전 거래일 종가 대비입니다.</p>
       </details>
-    </div>
-  </section>
+    </section>
 
-  <!-- ================= 수급 ================= -->
-  <section class="sec" id="sectorTurnover" aria-labelledby="sectorTurnoverTitle">
-    <div class="sh">
-      <div><h2 id="sectorTurnoverTitle">섹터 거래대금</h2>
-        <div class="sub" id="sectorTurnoverMeta" role="status"></div></div>
-      <div class="rank-controls">
-        <div class="seg" id="sectorTurnoverLevel" role="group" aria-label="거래대금 섹터 분류">
-          <button type="button" data-level="major" aria-pressed="false">대분류</button>
-          <button type="button" class="on" data-level="middle" aria-pressed="true">중분류</button>
+    <section class="sec" id="sectorTrends" aria-labelledby="sectorTrendsTitle">
+      <div class="sh"><h3 id="sectorTrendsTitle">섹터 추세 <span class="sub">첫 거래일 100 기준 20일 누적</span></h3>
+        <div class="sector-chart-controls">
+          <span class="meta">차트 칸을 고른 뒤 아래 표에서 섹터를 누르면 해당 차트가 바뀝니다.</span>
+          <button type="button" class="ib" id="secChartReset" aria-controls="secCharts" disabled>초기화</button>
         </div>
-        <select class="ib" id="sectorTurnoverWindow" aria-label="거래대금 표시 기간">
-          <option value="10">10거래일</option><option value="20" selected>20거래일</option><option value="60">60거래일</option>
-        </select>
       </div>
-    </div>
-    <div class="panel">
-      <p class="sub turnover-legend">
-        <span><i class="turnover-up"></i>직전 20거래일 평균 초과</span>
-        <span><i class="turnover-down"></i>직전 20거래일 평균 미만</span>
-        <span>거래대금 배율 · 1.00 = 평균</span>
-      </p>
-      <div class="tw" id="sectorTurnoverViewport" role="region" aria-label="섹터 거래대금 배율표" tabindex="0" hidden>
-        <table id="sectorTurnoverTable" data-fixed-order></table>
-      </div>
-      <details class="crit"><summary>집계 기준</summary>
-        <p>각 날짜의 섹터 거래대금을 그날을 제외한 직전 20거래일 평균으로 나눈 배율입니다. 표시 기간을 바꿔도 배율 기준은 동일합니다. 비교에 필요한 20일 자료가 없으면 빈 칸으로 표시합니다.</p>
-        <p>한국거래소 코스피·코스닥 종목의 실제 거래대금을 합산합니다. 종목은 확정된 주 섹터 한 곳에 반영하며, 미분류 종목은 섹터에서 제외합니다. 시장 비중의 분모는 미분류를 포함한 코스피·코스닥의 전체 종목 거래대금입니다. 거래대금은 원화 기준입니다.</p>
-      </details>
-    </div>
-  </section>
+      <div class="grid" id="secCharts"></div>
+      <dialog class="panel sector-chart-dialog" id="secChartMembers" aria-labelledby="secChartMembersTitle">
+        <div class="sh"><div><h3 id="secChartMembersTitle"></h3><div class="sub" id="secChartMembersMeta" role="status"></div></div>
+          <form method="dialog"><button class="ib" autofocus>닫기</button></form></div>
+        <div class="tw" id="secChartMembersTable" hidden><table id="secChartMembersRows"></table></div>
+      </dialog>
+      <div class="tw scroll-y" style="margin-top:12px"><table id="secTbl"></table></div>
+    </section>
+
+    <section class="sec" id="sector">
+      <div class="sh"><h2>섹터 순위 · 패턴</h2><span class="meta">대표주(시총 상위 최대 12종목) 동일가중 · 시장 대비 초과수익 기준</span>
+        <button type="button" class="ib" id="jumpSectorJointFlow">외국인·기관 동반 수급 보기</button></div>
+      <div class="grid g4" id="secCards"></div>
+      <section class="panel sector-card-detail" id="sectorCardDetail" aria-labelledby="sectorCardTitle" hidden>
+        <div class="sh"><div><h3 id="sectorCardTitle" tabindex="-1"></h3><div class="sub" id="sectorCardMeta"></div></div>
+          <button type="button" class="ib" id="sectorCardClose">닫기</button></div>
+        <div class="tw scroll-y"><table id="sectorCardStocks"></table></div>
+      </section>
+    </section>
+  </div>
 
   <section class="sec" id="flow">
     <section class="panel" id="activeEtf" aria-labelledby="activeEtfTitle">
@@ -2090,9 +2095,19 @@ document.addEventListener("click",e=>{
 });
 
 /* nav highlight */
-const secs=["sector","sectorRanks","sectorTurnover","flow"];
-if(koreaView==="sector")addEventListener("scroll",()=>{let cur=secs[0];secs.forEach(id=>{const el=document.getElementById(id);if(el.getBoundingClientRect().top<120)cur=id});
-  document.querySelectorAll("#tabs a").forEach(a=>a.classList.toggle("on",a.getAttribute("href")==="#"+cur))},{passive:true});
+if(koreaView==="sector"){
+  const links=[...document.querySelectorAll("#tabs a")];
+  const updateActiveSection=()=>{
+    const edge=header.getBoundingClientRect().bottom+10;
+    let active=links[0];
+    for(const link of links){
+      if($(link.hash).getBoundingClientRect().top<=edge)active=link;
+    }
+    for(const link of links)link.classList.toggle("on",link===active);
+  };
+  addEventListener("scroll",updateActiveSection,{passive:true});
+  updateActiveSection();
+}
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change",()=>st.D&&render());
 new MutationObserver(()=>st.D&&render()).observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
 
