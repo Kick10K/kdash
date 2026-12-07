@@ -1,6 +1,6 @@
 "use strict";
 
-function createSectorTurnoverView({loadScript, fN, esc, etf = false}) {
+function createSectorTurnoverView({loadScript, fN, esc, stockLink, etf = false}) {
   const baselineSessions = 20;
   const get = suffix => document.getElementById("sectorTurnover" + suffix);
   const table = get("Table"), viewport = get("Viewport"), meta = get("Meta");
@@ -43,6 +43,50 @@ function createSectorTurnoverView({loadScript, fN, esc, etf = false}) {
     return '<td class="turnover-ratio"' + style + ' title="' + esc(title) + '">' + esc(ratioLabel(ratio)) + '</td>';
   }
 
+  const membersDialog = get("Members");
+  let membersRequest;
+
+  async function showMembers(button) {
+    const name = button.dataset.turnoverSector;
+    const day = date, grouping = level;
+    const payload = window.KD_SECTOR_TURNOVER;
+    const [amount, count] = payload.days[day][grouping === "major" ? 2 : 1][name];
+    const request = membersRequest = {};
+    const summary = get("MembersMeta"), results = get("MembersResults"), rows = get("MembersRows");
+    get("MembersTitle").textContent = name + " 구성종목";
+    results.hidden = true;
+    rows.replaceChildren();
+    summary.textContent = day + " · 구성종목을 불러오는 중입니다.";
+    membersDialog.showModal();
+    try {
+      if (!window.KD_SECTOR_TURNOVER_MEMBERS?.[day])
+        await loadScript(source + "sector-turnover-members/" + day + ".js");
+      if (request !== membersRequest || !membersDialog.open) return;
+      const [loadedDay, revision, groups] = window.KD_SECTOR_TURNOVER_MEMBERS?.[day] || [];
+      if (loadedDay !== day || revision !== payload.revision) throw new Error("Mismatched turnover data");
+      const members = grouping === "major"
+        ? Object.values(groups).filter(([parent]) => parent === name).flatMap(([, stocks]) => stocks)
+        : groups[name]?.[1];
+      if (members?.length !== count) throw new Error("Mismatched turnover constituents");
+      const sorted = [...members].sort((a, b) => b[2] - a[2] || a[0].localeCompare(b[0]));
+      const total = sorted.reduce((sum, stock) => sum + stock[2], 0);
+      summary.textContent = day + " · " + fN(count) + "종목 · 합계 " + money(amount) + "원 · 거래대금 큰 순";
+      rows.innerHTML = sorted.map(([ticker, label, turnover]) =>
+        '<tr><th scope="row" class="l">' + stockLink(label, ticker) + '<div class="code">' + esc(ticker) +
+        '</div></th><td>' + fN(turnover, 1) + '</td><td>' +
+        (total > 0 ? fN(turnover / total * 100, 2) + "%" : "–") + '</td></tr>').join("");
+      results.hidden = false;
+    } catch {
+      if (request === membersRequest && membersDialog.open)
+        summary.textContent = day + " · 구성종목을 불러오지 못했습니다.";
+    }
+  }
+
+  if (membersDialog) table.addEventListener("click", event => {
+    const button = event.target.closest("button[data-turnover-sector]");
+    if (button) showMembers(button);
+  });
+
   function render() {
     const data = window.KD_SECTOR_TURNOVER?.days;
     const current = data?.[date];
@@ -80,7 +124,10 @@ function createSectorTurnoverView({loadScript, fN, esc, etf = false}) {
       '<th scope="col">기준일 대금</th><th scope="col">직전 20일 평균</th><th scope="col">기준일 배율</th>' +
       (etf ? "" : '<th scope="col">시장 비중 <small>직전 20일 평균</small></th>') + '</tr></thead><tbody>' +
       rows.map(({name, count, points, latest, share, pastShare}) =>
-        '<tr><th scope="row" class="l">' + esc(name) + (etf ? "" : ' <small>' + fN(count) + '</small>') + '</th>' +
+        '<tr><th scope="row" class="l">' + (membersDialog
+          ? '<button type="button" class="turnover-members-link" data-turnover-sector="' + esc(name) +
+            '" aria-haspopup="dialog" aria-controls="sectorTurnoverMembers">' + esc(name) + '</button>'
+          : esc(name)) + (etf ? "" : ' <small>' + fN(count) + '</small>') + '</th>' +
         points.map((point, i) => ratioCell(point, dates[i])).join("") +
         '<td>' + money(latest.amount) + '</td><td>' + money(latest.average) + '</td>' +
         ratioCell(latest, date) + (etf ? "" : '<td>' + fN(share, 1) + '% <small>' +

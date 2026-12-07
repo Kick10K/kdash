@@ -169,6 +169,8 @@ details.crit summary{cursor:pointer;font-weight:600}
   .etf-trend-top .chip{padding-inline:5px}
 }
 @media(max-width:340px){.etf-trend-grid{grid-template-columns:1fr}}
+#sectorTurnoverTable .turnover-members-link{border:0;background:none;color:var(--fg);font:inherit;font-weight:700;padding:0;cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--accent)}
+#sectorTurnoverMembersRows th{position:static;background:transparent;color:var(--fg)}
 #koreaSector > .panel{margin-top:24px;scroll-margin-top:calc(var(--korea-bar-height,70px) + 8px)}
 .rotation-controls,.sim-controls{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
 .sim-controls label{display:inline-flex;align-items:center;gap:5px}
@@ -393,10 +395,23 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
           <span><i class="turnover-up"></i>직전 20거래일 평균 초과</span>
           <span><i class="turnover-down"></i>직전 20거래일 평균 미만</span>
           <span>거래대금 배율 · 1.00 = 평균</span>
+          <span>섹터명을 누르면 기준일 구성종목을 볼 수 있습니다.</span>
         </p>
         <div class="tw" id="sectorTurnoverViewport" role="region" aria-label="섹터 거래대금 배율표" tabindex="0" hidden>
           <table id="sectorTurnoverTable" data-fixed-order></table>
         </div>
+        <dialog class="panel sector-chart-dialog" id="sectorTurnoverMembers" aria-labelledby="sectorTurnoverMembersTitle">
+          <div class="sh"><div><h3 id="sectorTurnoverMembersTitle"></h3>
+            <div class="sub" id="sectorTurnoverMembersMeta" role="status"></div></div>
+            <form method="dialog"><button type="submit" class="ib" autofocus>닫기</button></form>
+          </div>
+          <div class="tw" id="sectorTurnoverMembersResults" hidden>
+            <table data-fixed-order>
+              <thead><tr><th class="l" scope="col">종목</th><th scope="col">거래대금 (백만원)</th><th scope="col">섹터 내 비중</th></tr></thead>
+              <tbody id="sectorTurnoverMembersRows"></tbody>
+            </table>
+          </div>
+        </dialog>
         <details class="crit"><summary>집계 기준</summary>
           <p>각 날짜의 섹터 거래대금을 그날을 제외한 직전 20거래일 평균으로 나눈 배율입니다. 표시 기간을 바꿔도 배율 기준은 동일합니다. 비교에 필요한 20일 자료가 없으면 빈 칸으로 표시합니다.</p>
           <p>한국거래소 코스피·코스닥 종목의 실제 거래대금을 합산합니다. 종목은 확정된 주 섹터 한 곳에 반영하며, 미분류 종목은 섹터에서 제외합니다. 시장 비중의 분모는 미분류를 포함한 코스피·코스닥의 전체 종목 거래대금입니다. 거래대금은 원화 기준입니다.</p>
@@ -769,7 +784,7 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
 <script src="market-size-view.js?v=2"></script>
 <script src="sector-groups.js?v=1"></script>
 <script src="sector-rank-history.js?v=13"></script>
-<script src="sector-turnover-view.js?v=2"></script>
+<script src="sector-turnover-view.js?v=3"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script>
 (function(){
@@ -812,7 +827,7 @@ function loadScript(src){return new Promise((ok,no)=>{const s=document.createEle
 const renderActiveEtf=createActiveEtfView({loadScript,stockLink,fN,esc});
 const renderMarketSize=createMarketSizeView({loadScript,mk,css,fP,fN});
 const renderSectorRankHistory=createSectorRankHistory({loadScript,mk,css,fP,fN,esc,stockLink});
-const renderSectorTurnover=createSectorTurnoverView({loadScript,fN,esc});
+const renderSectorTurnover=createSectorTurnoverView({loadScript,fN,esc,stockLink});
 $("#latest").onclick=()=>{const url=new URL(location.href);url.hash="";url.searchParams.delete("date");url.searchParams.set("refresh",Date.now());location.replace(url.href)};
 async function init(){
   try{await loadScript("data/dates.js")}catch(e){}
