@@ -133,7 +133,10 @@ def import_marcap(start, end, tickers, cache, folder):
                     raise ValueError(f"{day} 보관 시세와 직접 수집 시세 불일치")
     if pending:
         raise ValueError(f"유효한 거래일 중 {len(pending)}일의 종목 시세 누락: {min(pending)}부터")
-    save_json(cache / "indices.json.gz", indices)
+    index_path = cache / "indices.json.gz"
+    saved = read_json(index_path) if index_path.exists() else {}
+    save_json(index_path, {name: {**saved.get(name, {}), **series}
+                           for name, series in indices.items()})
 
 
 def read_json(path):
@@ -141,7 +144,7 @@ def read_json(path):
 
 
 def publish(start, end, members, cache):
-    from analyze import Panel, sector_revision
+    from analyze import Panel, raw_dates, sector_revision
     from sector_rank_history import PREFIX, major_sector_members, write_history_file
     from sector_weighted_ranks import WeightedSectorRanks
     from sector_rank_members import RankMemberInputs, write_rank_members
@@ -170,9 +173,17 @@ def publish(start, end, members, cache):
     archive_file = C.OUT_DIR / "sector-ranks-archive.js"
     archive_prefix = "window.KD_SECTOR_RANK_ARCHIVE="
     current = json.loads(live_file.read_text().removeprefix(PREFIX).removesuffix(";"))
-    history = {}
+    history = (json.loads(archive_file.read_text().removeprefix(archive_prefix).removesuffix(";"))
+               if archive_file.exists() else {})
     ranks = WeightedSectorRanks(panel, members, major_members)
-    rank_members = RankMemberInputs(ranks, panel.name, members, major_members)
+    # A backfill that ends before the latest snapshot still shares its catalog
+    # with the live view, so use current stock names where they are available.
+    latest_raw = max(raw_dates(), default="")
+    names = dict(panel.name)
+    if latest_raw > end.isoformat():
+        snapshot = read_json(C.RAW_DIR / f"{latest_raw}.json.gz")
+        names.update({ticker: stock["n"] for ticker, stock in snapshot["stocks"].items() if ticker in tickers})
+    rank_members = RankMemberInputs(ranks, names, members, major_members)
     required_dates = set()
     published_dates = {path.stem for path in C.OUT_DIR.glob("????-??-??.js")}
     for i, data in enumerate(days):
@@ -189,6 +200,7 @@ def publish(start, end, members, cache):
         if live:
             current[day] = snapshot
             if prior_sessions >= 20:
+                history.pop(day, None)
                 continue
         history[day] = [20, *snapshot[1:]]
         if (i + 1) % 50 == 0:
@@ -202,6 +214,7 @@ def publish(start, end, members, cache):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--start", type=dt.date.fromisoformat, help="순위를 복원할 첫 거래일")
     parser.add_argument("--end", type=dt.date.fromisoformat, required=True)
     parser.add_argument("--cache-only", action="store_true")
     parser.add_argument("--marcap-dir", type=Path, help="FinanceData parquet files (requires pyarrow)")
@@ -213,7 +226,9 @@ def main():
     cache.mkdir(parents=True, exist_ok=True)
     _, members, _ = load_sector_map({})
     tickers = set().union(*members.values())
-    start = args.end - relativedelta(years=3)
+    start = args.start or args.end - relativedelta(years=3)
+    if start > args.end:
+        parser.error("--start는 --end보다 늦을 수 없습니다.")
     if args.marcap_dir:
         import_marcap(start, args.end, tickers, cache, args.marcap_dir)
     elif not args.cache_only:
