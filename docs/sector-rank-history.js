@@ -1,6 +1,6 @@
 "use strict";
 
-function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, etfHoldings, weeklyPoints = 52}) {
+function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, etfHoldings, weeklyPoints = 52, extendedFrom}) {
   const get = id => document.getElementById("sectorRanks" + id);
   const root = get("");
   const colors = ["#bf4665", "#198577", "#7660bb", "#b5691c"];
@@ -21,6 +21,10 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, e
   const memberFiles = new Map();
   let memberSelection, memberRequest;
   const memberDialog = get("MembersDialog");
+  const yearControl = get("Year");
+  let extendedLoading, dateRequest = 0;
+  const sortedHistory = data => Object.fromEntries(Object.entries(data).sort(([a], [b]) => a.localeCompare(b)));
+  const canExtend = () => extendedFrom && source === "data/";
 
   function loadMemberFile(file) {
     if (!memberFiles.has(file)) memberFiles.set(file, loadScript(source + "rank-members/" + file).catch(error => {
@@ -446,9 +450,17 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, e
     const sortIndex = period?.index ?? (mode === 0 ? 1 : mode === 1 ? 4 : 6);
     const series = Object.entries(history).filter(([, snapshot]) =>
       snapshot[0] >= minSessions[mode] && levelRows(snapshot).some(row => Number.isFinite(row[sortIndex])));
-    dateInput.min = series[0]?.[0] || "";
+    dateInput.min = canExtend() ? extendedFrom : series[0]?.[0] || "";
     dateInput.max = asOf;
     if (dateInput.value > asOf || dateInput.value < dateInput.min) dateInput.value = "";
+    if (yearControl) {
+      const years = [];
+      const startYear = Number(dateInput.min.slice(0, 4));
+      for (let year = Number(asOf.slice(0, 4)) - 1; startYear && year >= startYear; year--)
+        years.push(new Option(year + "년", String(year)));
+      yearControl.replaceChildren(new Option("연말로 이동", ""), new Option("최신 기준일", "latest"), ...years);
+      yearControl.disabled = !years.length;
+    }
     const cutoff = dateInput.value || asOf;
     const byPeriod = new Map();
     const available = series.filter(([day]) => day <= cutoff);
@@ -538,7 +550,36 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, e
     if (history) refreshChoices();
     render();
   });
-  for (const id of ["Interval", "Mode", "Date"]) get(id).addEventListener("change", render);
+  async function moveToDate(day, endOfYear = false) {
+    if (!history) return;
+    const request = ++dateRequest;
+    if (day && canExtend() && !window.KD_SECTOR_RANK_EXTENDED) {
+      get("Meta").textContent = "과거 섹터 순위를 불러오는 중…";
+      try {
+        extendedLoading ??= loadScript(source + "sector-ranks-extended.js");
+        await extendedLoading;
+        history = sortedHistory({...window.KD_SECTOR_RANK_EXTENDED, ...history});
+        monthEnds = new Set(Object.values(history).map(snapshot => snapshot[4]).filter(Boolean));
+      } catch {
+        extendedLoading = null;
+        if (request === dateRequest) get("Meta").textContent = "과거 섹터 순위를 불러오지 못했습니다.";
+        return;
+      }
+    }
+    if (request !== dateRequest) return;
+    get("Date").value = endOfYear
+      ? Object.keys(history).findLast(date => date <= day && date.startsWith(day.slice(0, 4))) || day
+      : day;
+    pinnedPoint = undefined;
+    render();
+  }
+
+  for (const id of ["Interval", "Mode"]) get(id).addEventListener("change", render);
+  get("Date").addEventListener("change", event => moveToDate(event.target.value));
+  yearControl?.addEventListener("change", () => {
+    if (yearControl.value === "latest") moveToDate("");
+    else if (yearControl.value) moveToDate(yearControl.value + "-12-31", true);
+  });
   get("Add").addEventListener("change", event => {
     if (!event.target.value || !columns.length) return;
     const name = event.target.value;
@@ -565,8 +606,7 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, e
       const live = Object.entries(window.KD_SECTOR_RANKS || {});
       const archive = currentSource === "data/" ? window.KD_SECTOR_RANK_ARCHIVE || {} : {};
       const complete = live.filter(([, snapshot]) => snapshot[0] >= 20);
-      history = Object.fromEntries(Object.entries({...Object.fromEntries(live), ...archive, ...Object.fromEntries(complete)})
-        .sort(([a], [b]) => a.localeCompare(b)));
+      history = sortedHistory({...Object.fromEntries(live), ...archive, ...Object.fromEntries(complete)});
       get("Level").querySelector('[data-level="major"]').disabled =
         !Object.values(history).some(snapshot => snapshot[3]?.length);
       monthEnds = new Set(Object.values(history).map(snapshot => snapshot[4]).filter(Boolean));
@@ -597,6 +637,7 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, e
   }
   return (day, path) => {
     if (asOf !== day) {
+      dateRequest++;
       get("Date").value = "";
       hoverPoint = pinnedPoint = undefined;
     }

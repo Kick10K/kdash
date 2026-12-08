@@ -90,9 +90,14 @@ def import_marcap(start, end, tickers, cache, folder):
 
     warmup = start - relativedelta(months=7)
     indices = {}
-    for name, code in (("KOSPI", "KS11"), ("KOSDAQ", "KQ11")):
+    for name, code, krx_code in (("KOSPI", "KS11", "1001"), ("KOSDAQ", "KQ11", "2001")):
         series = fdr.DataReader(code, warmup, end)["Close"].round(2)
         reference = fdr.DataReader(f"NAVER:{name}", warmup, end)["Close"].round(2)
+        if len(reference) < len(series):
+            from pykrx import stock
+
+            direct = stock.get_index_ohlcv(warmup.strftime("%Y%m%d"), end.strftime("%Y%m%d"), krx_code)["종가"].round(2)
+            reference = reference.combine_first(direct)
         if not series.equals(reference):
             raise ValueError(f"{name} 지수 이력이 독립 조회와 일치하지 않습니다.")
         indices[name] = dict(zip(series.index.strftime("%Y-%m-%d"), map(float, series)))
@@ -143,7 +148,7 @@ def read_json(path):
     return json.loads(gzip.decompress(path.read_bytes()))
 
 
-def publish(start, end, members, cache):
+def publish(start, end, members, cache, *, extended=False):
     from analyze import Panel, raw_dates, sector_revision
     from sector_rank_history import PREFIX, major_sector_members, write_history_file
     from sector_weighted_ranks import WeightedSectorRanks
@@ -170,8 +175,8 @@ def publish(start, end, members, cache):
     revision = sector_revision()
     major_members = major_sector_members(members, C.ROOT / "docs" / "sector-groups.js")
     live_file = C.OUT_DIR / "sector-ranks.js"
-    archive_file = C.OUT_DIR / "sector-ranks-archive.js"
-    archive_prefix = "window.KD_SECTOR_RANK_ARCHIVE="
+    archive_file = C.OUT_DIR / ("sector-ranks-extended.js" if extended else "sector-ranks-archive.js")
+    archive_prefix = "window.KD_SECTOR_RANK_EXTENDED=" if extended else "window.KD_SECTOR_RANK_ARCHIVE="
     current = json.loads(live_file.read_text().removeprefix(PREFIX).removesuffix(";"))
     history = (json.loads(archive_file.read_text().removeprefix(archive_prefix).removesuffix(";"))
                if archive_file.exists() else {})
@@ -219,6 +224,7 @@ def main():
     parser.add_argument("--cache-only", action="store_true")
     parser.add_argument("--marcap-dir", type=Path, help="FinanceData parquet files (requires pyarrow)")
     parser.add_argument("--collect-only", action="store_true")
+    parser.add_argument("--extended-archive", action="store_true", help="별도 과거 순위 파일을 갱신")
     args = parser.parse_args()
     from analyze import load_sector_map
 
@@ -234,7 +240,7 @@ def main():
     elif not args.cache_only:
         collect(start, args.end, tickers, cache)
     if not args.collect_only:
-        publish(start, args.end, members, cache)
+        publish(start, args.end, members, cache, extended=args.extended_archive)
 
 
 if __name__ == "__main__":
