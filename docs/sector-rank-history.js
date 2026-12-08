@@ -422,6 +422,8 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, e
     get("ChartFrame").hidden = !window.Chart || !selected.size || columns.length < 2;
     fitChart();
     if (window.Chart) {
+      const lastRank = Math.max(2, maxRank);
+      const rankPadding = (lastRank - 1) * 0.06;
       mk("sectorRanksChart", {type: "line", plugins: [rankCursor], data: {
         labels: columns.map(column => dateLabel(column.day)),
         datasets: [...selected].map(([name, color]) => ({
@@ -452,7 +454,13 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, e
         },
         plugins: {legend: {display: false}, tooltip: {callbacks: {label: item => item.dataset.label + " " + item.raw + "위"}}},
         scales: {x: {offset: true, grid: {display: false}, ticks: {autoSkip: false, maxRotation: 0, color: css("--muted")}},
-          y: {reverse: true, min: 1, max: Math.max(2, maxRank), grid: {color: css("--line"), drawTicks: false},
+          y: {reverse: true, min: 1 - rankPadding, max: lastRank + rankPadding,
+            grid: {color: css("--line"), drawTicks: false},
+            afterBuildTicks(scale) {
+              scale.ticks = [{value: lastRank},
+                ...scale.ticks.filter(tick => tick.value > 1 && tick.value < lastRank), {value: 1}]
+                .sort((a, b) => b.value - a.value);
+            },
             afterFit: scale => { scale.width = rankWidth(); },
             ticks: {display: false, precision: 0, maxTicksLimit: 10}}},
       }});
