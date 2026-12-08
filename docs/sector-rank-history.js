@@ -116,11 +116,6 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, e
       : currentWeek ? "이번 주 · " + weekday : weekday + "요일 기준";
     last.weekNote = isFinal ? last.weekLabel
       : (currentWeek ? "이번 주 " : "") + weekday + "요일 " + (liveProvisional ? "잠정치" : "기준");
-    const previous = columns.at(-2);
-    if (previous) {
-      previous.weekLabel = currentWeek ? "지난주 확정" : "직전 주 확정";
-      previous.weekNote = previous.weekLabel;
-    }
   }
 
   function rankColumn(day, snapshot, mode) {
