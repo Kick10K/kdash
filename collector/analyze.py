@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import csv
 from datetime import date, timedelta
+from functools import lru_cache
 import gzip
 from hashlib import sha256
 import json
@@ -601,6 +602,25 @@ def write_sector_chart_members(t: str, rows: dict):
         f"window.KD_SECTOR_MEMBERS['{t}']={js};", encoding="utf-8")
 
 
+@lru_cache(maxsize=8)
+def rank_week_last_session(monday: date) -> str | None:
+    from exchange_calendars import get_calendar
+
+    calendar = get_calendar("XKRX")
+    sessions = calendar.sessions_in_range(monday, monday + timedelta(days=6))
+    return sessions[-1].date().isoformat() if len(sessions) else None
+
+
+def write_date_index():
+    dates = sorted(p.stem for p in C.OUT_DIR.glob("????-??-??.js"))
+    cfg = {"detect_top": C.DETECT_TOP_N, "top_n": C.TOP_N, "streak_top": C.STREAK_TOP_N}
+    if dates and C.OUT_DIR.name != "sample":
+        latest = date.fromisoformat(dates[-1])
+        cfg["rank_week_end"] = rank_week_last_session(latest - timedelta(days=latest.weekday()))
+    (C.OUT_DIR / "dates.js").write_text(f"window.KD_DATES={json.dumps(dates)};window.KD_CFG={json.dumps(cfg)};",
+                                        encoding="utf-8")
+
+
 def write_output(t: str, data: dict):
     C.OUT_DIR.mkdir(parents=True, exist_ok=True)
     if "rotation_stocks" in data:
@@ -612,7 +632,4 @@ def write_output(t: str, data: dict):
                     ensure_ascii=False, separators=(",", ":"))
     # file:// 로 열어도 동작하도록 JS 로 감싼 형태로 저장
     (C.OUT_DIR / f"{t}.js").write_text(f"window.KD=window.KD||{{}};window.KD['{t}']={js};", encoding="utf-8")
-    dates = sorted(p.stem for p in C.OUT_DIR.glob("????-??-??.js"))
-    cfg = {"detect_top": C.DETECT_TOP_N, "top_n": C.TOP_N, "streak_top": C.STREAK_TOP_N}
-    (C.OUT_DIR / "dates.js").write_text(f"window.KD_DATES={json.dumps(dates)};window.KD_CFG={json.dumps(cfg)};",
-                                        encoding="utf-8")
+    write_date_index()

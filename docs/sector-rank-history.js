@@ -14,7 +14,7 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, e
   };
   const selections = {middle: new Map(), major: new Map()};
   let level = "middle", selected = selections.middle;
-  let history, downloaded, source, asOf, inspected, columns = [], displayed = false;
+  let history, downloaded, source, asOf, provisional, inspected, columns = [], displayed = false;
   let monthEnds = new Set(), leadershipMonths = [];
   let pinnedPoint, hoverPoint, highlightedPoint, rankChart;
   const initializedLevels = new Set();
@@ -99,6 +99,28 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, e
     const monday = new Date(day);
     monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay() + 6) % 7);
     return monday.toISOString().slice(0, 10);
+  }
+
+  function labelWeekColumns() {
+    const last = columns.at(-1);
+    if (!last) return;
+    const key = periodKey(last.day, "week");
+    const scheduledEnd = window.KD_CFG?.rank_week_end;
+    const currentWeek = scheduledEnd && periodKey(scheduledEnd, "week") === key;
+    const observedEnd = Object.keys(history).findLast(day => periodKey(day, "week") === key);
+    const weekEnd = currentWeek ? scheduledEnd : observedEnd;
+    const liveProvisional = provisional && last.day === asOf;
+    const isFinal = last.day === weekEnd && !liveProvisional;
+    const weekday = "일월화수목금토"[new Date(last.day).getUTCDay()];
+    last.weekLabel = isFinal ? (currentWeek ? "이번 주 확정" : "주간 확정")
+      : currentWeek ? "이번 주 · " + weekday : weekday + "요일 기준";
+    last.weekNote = isFinal ? last.weekLabel
+      : (currentWeek ? "이번 주 " : "") + weekday + "요일 " + (liveProvisional ? "잠정치" : "기준");
+    const previous = columns.at(-2);
+    if (previous) {
+      previous.weekLabel = currentWeek ? "지난주 확정" : "직전 주 확정";
+      previous.weekNote = previous.weekLabel;
+    }
   }
 
   function rankColumn(day, snapshot, mode) {
@@ -380,8 +402,13 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, e
     table.style.width = "calc(var(--rank-index-width) + " + columns.length + " * var(--rank-date-width))";
     table.innerHTML = '<colgroup><col class="rank-fixed-col">' + '<col>'.repeat(columns.length) +
       '</colgroup><thead><tr><th scope="col">순위</th>' +
-      columns.map(column => '<th scope="col"><button type="button" data-rank-day="' + column.day +
-        '" aria-label="차트에서 ' + column.day + ' 표시">' + dateLabel(column.day) + '</button></th>').join("") +
+      columns.map(column => {
+        const note = column.weekNote ? ' · ' + column.weekNote : "";
+        const label = column.weekLabel ? '<small class="rank-week-label">' + column.weekLabel + '</small>' : "";
+        return '<th scope="col"><button type="button" data-rank-day="' + column.day +
+          '" aria-label="차트에서 ' + column.day + ' 표시' + note + '" title="' + column.day + note + '">' +
+          dateLabel(column.day) + label + '</button></th>';
+      }).join("") +
       '</tr></thead><tbody>' + Array.from({length: maxRank}, (_, i) =>
         '<tr' + (i < 5 ? ' class="rank-top"' : '') + '><th scope="row">' + (i + 1) + '위</th>' +
         columns.map(column => {
@@ -467,6 +494,7 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, e
     for (const [day, snapshot] of available) byPeriod.set(periodKey(day, interval), [day, snapshot]);
     const included = [...byPeriod.values()].slice(-sizeLimit[interval]);
     columns = included.map(([day, snapshot]) => rankColumn(day, snapshot, mode));
+    if (interval === "week" && source === "data/") labelWeekColumns();
     hoverPoint = undefined;
     if (!columns.some(column => column.day === pinnedPoint?.day)) pinnedPoint = undefined;
     leadershipMonths = interval === "month" && period
@@ -476,6 +504,7 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, e
     const mixed = new Set(included.map(([, snapshot]) => snapshot[1])).size > 1;
     get("Meta").textContent = latest
       ? first.day + " ~ " + latest.day + " · " + columns.length + "개 시점 · " + latest.ranked.length + "개 " + (level === "major" ? "대분류" : "중분류") + " · 기준일 " + cutoff +
+        (latest.weekNote ? " · " + latest.weekNote : "") +
         (etfHoldings ? " ET · 대표 ETF 종가 기준" : source === "sample/" ? " · 샘플" : " · 기초 시총 가중") + (mixed ? " · 표시 구간에 분류 변경 포함" : "")
       : cutoff + "까지 순위 계산에 필요한 저장 거래일이 부족합니다.";
     if (!latest) return;
@@ -635,7 +664,7 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, e
   } else {
     displayed = true;
   }
-  return (day, path) => {
+  return (day, path, isProvisional = false) => {
     if (asOf !== day) {
       dateRequest++;
       get("Date").value = "";
@@ -643,6 +672,7 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, e
     }
     asOf = day;
     source = path;
+    provisional = isProvisional;
     if (displayed || location.hash === "#sectorRanks") show();
   };
 }
