@@ -1,9 +1,9 @@
 "use strict";
 
-function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, etfHoldings, weeklyPoints = 52, extendedFrom}) {
+function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, etfHoldings, weeklyPoints = 52, extendedFrom, maxSelections = 4}) {
   const get = id => document.getElementById("sectorRanks" + id);
   const root = get("");
-  const colors = ["#bf4665", "#198577", "#7660bb", "#b5691c"];
+  const colors = ["#bf4665", "#198577", "#7660bb", "#b5691c", "#347ac9"].slice(0, maxSelections);
   const dateLabel = day => day.slice(2).replaceAll("-", ".");
   const sizeLimit = {month: 37, week: weeklyPoints, day: 25};
   const minSessions = [20, 5, 20, 0, 0, 0, 0];
