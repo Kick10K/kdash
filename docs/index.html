@@ -6,7 +6,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap">
 <link rel="stylesheet" href="market-nav.css?v=2">
-<link rel="stylesheet" href="sector-rank-view.css?v=3">
+<link rel="stylesheet" href="sector-rank-view.css?v=4">
 <script>
 const kdSectionLinks = new Set(["#sectorTurnover", "#sectorRotation", "#sectorJointFlow", "#sectorRanks", "#sectorLeadership", "#etfTrends", "#sectorTrends", "#sector", "#flow"]);
 document.documentElement.dataset.koreaView =
@@ -549,7 +549,7 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
           <select class="ib" id="sectorRanksAdd" aria-label="섹터 경로 추가"><option value="">섹터 경로 추가</option></select>
           <div class="rank-selections" id="sectorRanksSelections" aria-label="선택한 섹터 경로"></div>
         </div>
-        <div class="rank-chart-frame" id="sectorRanksChartFrame" hidden>
+        <div class="rank-chart-frame rank-chart-frame--tall" id="sectorRanksChartFrame" hidden>
           <div class="rank-chart-viewport" id="sectorRanksChartViewport">
             <div class="rank-chart-content" id="sectorRanksChartContent">
               <canvas id="sectorRanksChart" role="img" aria-label="선택 섹터의 시점별 순위 추이"></canvas>

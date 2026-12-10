@@ -11,7 +11,8 @@
 .rank-selections{margin:8px 0}
 .rank-tracked{background:color-mix(in srgb,var(--rank-color) 23%,var(--panel))!important}
 .rank-selections .rank-tracked{border-color:var(--rank-color)}
-.rank-chart-frame{position:relative;height:245px;margin:9px 0 9px 1px}
+.rank-chart-frame{position:relative;height:calc(245px * var(--rank-chart-height-scale,1));margin:9px 0 9px 1px}
+.rank-chart-frame--tall{--rank-chart-height-scale:1.5}
 .rank-chart-viewport{height:100%;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
 .rank-chart-viewport::-webkit-scrollbar{display:none}
 .rank-chart-content{position:relative;height:100%}
@@ -63,5 +64,5 @@
   .rank-summary section{padding:7px 9px}
   .rank-summary ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px 8px}
   .rank-summary button{font-size:12px}
-  .rank-chart-frame{height:180px}
+  .rank-chart-frame{height:calc(180px * var(--rank-chart-height-scale,1))}
 }
