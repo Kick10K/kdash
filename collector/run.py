@@ -219,6 +219,9 @@ def main():
         if not a.sample:
             write_rank_members(C.OUT_DIR, rank_history[todo[-1]][1], member_catalog, member_rows)
         write_rank_history(C.OUT_DIR, rank_history)
+        from institution_streaks import write_institution_streaks
+
+        write_institution_streaks()
         print(f"[계산] {len(todo)}일 · {time.time() - t0:.0f}초")
         if not (a.sample or a.funds_only):
             try:

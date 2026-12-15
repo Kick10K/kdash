@@ -237,6 +237,22 @@ span.rotation-label{cursor:default}
   #activeEtf td:nth-child(2) .chip{display:inline-block;text-align:center}
   #activeEtf .sparkline{width:50px}
 }
+.institution-ranks{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}
+.institution-column{min-width:0}
+.institution-column h3{margin:0 0 6px;padding-inline:4px}
+.institution-side+.institution-side{margin-top:8px}
+.institution-side h4{margin:0;padding:5px 8px;font-size:13px;background:var(--up-soft);color:var(--up)}
+.institution-side.sell h4{background:var(--down-soft);color:var(--down)}
+.institution-side th,.institution-side td{padding:4px 6px;font-size:12px}
+.institution-side td:nth-child(2){white-space:normal;overflow-wrap:anywhere}
+.institution-side .code{font-size:10px}
+.institution-side .scroll-y{max-height:none}
+@media(min-width:951px){.institution-ranks[data-limit="40"] .scroll-y{max-height:720px}}
+@media(max-width:950px){.institution-ranks{grid-template-columns:1fr}}
+#listLegend .hi3{background:var(--hi3)}
+#listLegend .hi2{background:var(--hi2)}
+#listLegend .lo3{background:var(--lo3)}
+#listLegend .lo2{background:var(--lo2)}
 .sparkline{display:inline-block;width:90px;height:26px;vertical-align:middle}
 .rotation details .tw{margin-top:6px}
 .rotation th{cursor:default}
@@ -743,7 +759,7 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
       <p>기관별 강도는 기간 순매수대금을 기준일 시가총액으로 나눈 백분율입니다. ‘상위 20 교집합’은 순매수대금이 3,000만원 이상인 종목 중 기관별 강도 상위 20에 들었는지 확인합니다. ‘순매수 전체’는 순매수대금이 양수인지 확인합니다. 합산강도에는 조건을 충족한 기관의 순매수대금만 반영합니다.</p>
     </details>
 
-    <div class="sh" style="margin-top:22px"><h2>기관별 상위 40</h2></div>
+    <div class="sh" style="margin-top:22px"><h2>기관별 수급 순위</h2></div>
     <div class="panel" style="margin-bottom:12px">
       <div class="sh" style="margin-bottom:4px"><h3 id="secTopTitle" tabindex="-1">섹터 TOP 5</h3>
         <div class="seg" id="sideSeg" role="group" aria-label="섹터 TOP 5 집계 방향">
@@ -765,10 +781,19 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
         <div class="tw"><table id="secTopStocks"></table></div>
       </section>
     </div>
+    <div class="sh">
+      <div class="seg" id="institutionListLimit" role="group" aria-label="기관별 표시 순위">
+        <button type="button" data-limit="20" class="on" aria-pressed="true">상위 20</button>
+        <button type="button" data-limit="40" aria-pressed="false">상위 40</button>
+      </div>
+      <span class="meta" id="institutionListDate"></span>
+    </div>
     <div class="chips" id="listLegend" style="margin-bottom:8px"></div>
-    <div class="grid g3" id="lists"></div>
-    <div class="chips" id="sellListLegend" style="margin:14px 0 8px"></div>
-    <div class="grid g3" id="sellLists"></div>
+    <div class="grid institution-ranks" id="lists"></div>
+    <details class="crit">
+      <summary>기관별 순위와 연속일수 기준</summary>
+      <p>당일 순매수·순매도대금의 크기가 3,000만원 이상인 종목을 시가총액 대비 비율로 정렬합니다. 연속일수는 선택한 거래일을 포함해 해당 기관의 순매수 또는 순매도 방향이 이어진 거래일 수입니다. 순매수대금 0원과 방향 전환은 연속 기록을 끊습니다. 자료 시작일이나 누락 구간까지 이어진 기록은 확인 가능한 최소 일수로 표시합니다.</p>
+    </details>
 
     <div class="sh" style="margin-top:22px"><h2>기관합계 연속 순매수</h2><span class="meta">초입 3–4일 · 지속 확인 5일 이상 · 연속기간 누적 매수강도순</span></div>
     <div class="grid g2" id="streaks"></div>
@@ -1922,25 +1947,63 @@ function renderSim(){
     ${r.legs.map(leg=>`<td><b>${leg.rank==null?"–":leg.rank+"위"}</b></td><td><div class="stack"><span class="${cls(leg.amt)}">${fP(leg.s,2,false)}</span><span class="sub">${fN(leg.amt,1)}백만원</span></div></td>`).join("")}
     <td class="sum"><div class="stack"><b class="up">${fP(r.s,2,false)}</b><span class="sub">${fN(r.amt,1)}백만원</span></div></td></tr>`).join("")+"</tbody>";
 }
-function renderListSide(side, titleId, listId){
-  const buy=side==="buy",L=st.D.lists?.[side]||{};
-  const c3=buy?"--hi3":"--lo3",c2=buy?"--hi2":"--lo2",word=buy?"순매수":"순매도",strength=buy?"매수강도":"매도강도";
-  $(titleId).innerHTML=`<span class="chip" style="background:var(${c3});color:var(--fg)">3기관 모두 ${word} 상위</span><span class="chip" style="background:var(${c2});color:var(--fg)">2기관 ${word} 상위</span><span class="chip">${strength} = ${word}대금 ÷ 시가총액</span><span class="chip">표 제목 칸을 누르면 정렬</span>`;
-  $(listId).innerHTML=INV.map(k=>{
-    const rows=L[k]||[],tableId=buy?`lst_${k}`:`lst_sell_${k}`;
-    return `<div class="tw"><div class="sh" style="padding:10px 12px;margin:0"><h3>${k} ${word} 상위${rows.length}</h3></div>
-    <div class="scroll-y" style="max-height:640px"><table id="${tableId}"><tr><th class="c">순위</th><th class="l">종목</th><th>${word}<br><span class="sub">백만원</span></th><th>시총<br><span class="sub">억원</span></th><th>${strength}</th></tr>
-    ${rows.map((r,i)=>`<tr class="${r.multi===3?(buy?"hi3":"lo3"):r.multi===2?(buy?"hi2":"lo2"):""}"><td class="c mut">${i+1}</td>
-      <td class="l"><span class="nm">${stockLink(r.n,r.t)}</span><div class="code">${r.t}${r.sec?" · "+esc(secOf(r.t,r.sec)):""}</div></td>
-      <td>${fN(r.amt)}</td><td class="mut">${fN(r.cap)}</td><td class="${buy?"up":"dn"}"><b>${fN(r.s,2)}</b></td></tr>`).join("")||'<tr><td class="empty" colspan="5">데이터 없음</td></tr>'}
-    </table></div></div>`;
-  }).join("");
+const institutionStreakLoads=new Map();
+let institutionListLimit=20;
+function renderInstitutionTables(){
+  const D=st.D;
+  $("#institutionListDate").textContent=D.date+(D.provisional?" · 잠정 수급":"");
+  $("#listLegend").innerHTML='<span class="chip hi3">3기관 모두 순매수 상위</span><span class="chip hi2">2기관 순매수 상위</span><span class="chip lo3">3기관 모두 순매도 상위</span><span class="chip lo2">2기관 순매도 상위</span>';
+  const sides=["buy","sell"];
+  const tables=Object.fromEntries(sides.map(side=>[side,Object.fromEntries(INV.map(k=>
+    [k,(D.lists?.[side]?.[k]||[]).slice(0,institutionListLimit)]))]));
+  const memberships=Object.fromEntries(sides.map(side=>{
+    const counts=new Map();
+    for(const rows of Object.values(tables[side])){
+      for(const r of rows)counts.set(r.t,(counts.get(r.t)||0)+1);
+    }
+    return [side,counts];
+  }));
+  const streaks=window.KD_INSTITUTION_STREAKS?.[D.date]||{};
+  function table(k,side){
+    const buy=side==="buy", sign=buy?1:-1, word=buy?"순매수":"순매도";
+    const rows=tables[side][k], id=buy?`lst_${k}`:`lst_sell_${k}`;
+    return `<div class="tw institution-side ${side}"><h4>${word} 상위 ${institutionListLimit}</h4>
+      <div class="scroll-y"><table id="${id}" aria-label="${k} ${word} 순위">
+      <thead><tr><th scope="col" class="c">순위</th><th scope="col" class="l">종목</th><th scope="col">${word}/시총</th><th scope="col">금액(억)</th><th scope="col">연속</th></tr></thead>
+      <tbody>${rows.map((r,i)=>{
+        const count=memberships[side].get(r.t), tone=buy?"up":"dn";
+        const streak=streaks[k]?.[r.t];
+        const days=typeof streak==="number"?`${streak}일`:streak?`${parseInt(streak,10)}일 이상`:"–";
+        return `<tr class="${count>=2?(buy?"hi":"lo")+count:""}"><td class="c mut">${i+1}</td>
+          <td class="l"><span class="nm">${stockLink(r.n,r.t)}</span><div class="code">${r.t}${r.sec?" · "+esc(secOf(r.t,r.sec)):""}</div></td>
+          <td class="${tone}"><b>${fP(sign*r.s,2,false)}</b></td><td>${fN(sign*r.amt/100,1)}</td><td title="${word} 연속 거래일수">${days}</td></tr>`;
+      }).join("")||'<tr><td class="empty" colspan="5">해당 종목 없음</td></tr>'}</tbody>
+      </table></div></div>`;
+  }
+  $("#lists").dataset.limit=institutionListLimit;
+  $("#lists").innerHTML=INV.map(k=>`<section class="institution-column"><h3>${k}</h3>${sides.map(side=>table(k,side)).join("")}</section>`).join("");
+  applySorts();
 }
 function renderLists(){
   renderSecTop(st.side,st.D.lists[st.side]);
-  renderListSide("buy","#listLegend","#lists");
-  renderListSide("sell","#sellListLegend","#sellLists");
+  renderInstitutionTables();
+  const src=st.src;
+  if(!institutionStreakLoads.has(src)){
+    const pending=loadScript(src+"institution-streaks.js");
+    institutionStreakLoads.set(src,pending);
+    pending.then(()=>{if(st.src===src&&st.D)renderInstitutionTables()}).catch(()=>{});
+  }
 }
+$("#institutionListLimit").onclick=e=>{
+  const button=e.target.closest("button");
+  if(!button||!st.D)return;
+  institutionListLimit=Number(button.dataset.limit);
+  for(const choice of $("#institutionListLimit").children){
+    choice.classList.toggle("on",choice===button);
+    choice.setAttribute("aria-pressed",String(choice===button));
+  }
+  renderInstitutionTables();
+};
 $("#sideSeg").onclick=e=>{
   const button=e.target.closest("button");
   if(!button||!st.D)return;
