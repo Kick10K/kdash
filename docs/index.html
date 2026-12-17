@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="market-nav.css?v=2">
 <link rel="stylesheet" href="sector-rank-view.css?v=4">
 <script>
-const kdSectionLinks = new Set(["#sectorTurnover", "#sectorRotation", "#sectorJointFlow", "#sectorRanks", "#sectorLeadership", "#etfTrends", "#sectorTrends", "#sector", "#flow"]);
+const kdSectionLinks = new Set(["#sectorRanks", "#sectorTurnover", "#sectorRotation", "#sectorJointFlow", "#sectorLeadership", "#etfTrends", "#sectorTrends", "#sector", "#flow"]);
 document.documentElement.dataset.koreaView =
   new URLSearchParams(location.search).get("view") === "sector" || kdSectionLinks.has(location.hash) ? "sector" : "market";
 </script>
@@ -282,8 +282,8 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
       <button class="ib" id="latest" aria-label="최신 데이터 불러오기">최신 데이터</button>
     </div>
     <nav class="tabs" id="tabs" aria-label="한국 섹터 화면 바로가기">
-      <a href="#sectorTurnover">거래대금</a><a href="#sectorRotation">섹터 간 이동</a><a href="#sectorJointFlow">동반 순매수·순매도</a>
-      <a href="#sectorRanks">순위 변화</a><a href="#sectorLeadership">주도섹터</a><a href="#etfTrends">업종 ETF</a>
+      <a href="#sectorRanks">순위 변화</a><a href="#sectorTurnover">거래대금</a><a href="#sectorRotation">섹터 간 이동</a>
+      <a href="#sectorJointFlow">동반 순매수·순매도</a><a href="#sectorLeadership">주도섹터</a><a href="#etfTrends">업종 ETF</a>
       <a href="#sectorTrends">섹터 추세</a><a href="#sector">순위·패턴</a><a href="#flow">기관 수급</a>
     </nav>
   </div>
@@ -392,6 +392,79 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
   </section>
 
   <div id="koreaSector">
+    <section class="sec" id="sectorRanks" aria-labelledby="sectorRanksTitle">
+      <div class="sh"><div><h2 id="sectorRanksTitle">섹터 순위 변화</h2><div class="sub" id="sectorRanksMeta" role="status"></div></div>
+        <div class="rank-controls">
+          <div class="seg" id="sectorRanksLevel" role="group" aria-label="섹터 순위 분류">
+            <button type="button" data-level="major" aria-pressed="false">대분류</button>
+            <button type="button" data-level="middle" class="on" aria-pressed="true">중분류</button>
+          </div>
+          <select class="ib" id="sectorRanksInterval" aria-label="순위 표의 시간 간격">
+            <option value="week" selected>주간 · 최근 208주</option><option value="month">월간 · 3년</option><option value="day">일간 · 최근 25거래일</option>
+          </select>
+          <select class="ib" id="sectorRanksMode" aria-label="섹터 순위 기준">
+            <option value="6" selected>2개월 누적 수익률</option><option value="4">3개월 누적 수익률</option><option value="3">월간 수익률</option><option value="0">종합 순위</option><option value="1">5거래일 초과수익</option><option value="2">20거래일 초과수익</option>
+          </select>
+          <select class="ib" id="sectorRanksYear" aria-label="섹터 순위 연말로 이동" disabled>
+            <option value="">연말로 이동</option>
+          </select>
+          <label class="sub">조회일 <input class="ib" type="date" id="sectorRanksDate" aria-label="섹터 순위 조회일"></label>
+        </div>
+      </div>
+      <div class="panel" id="sectorRanksContent" hidden>
+        <p class="sub" id="sectorRanksComparison"></p>
+        <div class="rank-summary">
+          <section><h3 id="sectorRanksRiseTitle">상위권 진입</h3><ul id="sectorRanksRise"></ul></section>
+          <section><h3 id="sectorRanksTopTitle">주도 지속</h3><ul id="sectorRanksTop"></ul></section>
+          <section><h3 id="sectorRanksFallTitle">상위권 이탈</h3><ul id="sectorRanksFall"></ul></section>
+        </div>
+        <div class="rank-controls">
+          <select class="ib" id="sectorRanksAdd" aria-label="섹터 경로 추가"><option value="">섹터 경로 추가</option></select>
+          <div class="rank-selections" id="sectorRanksSelections" aria-label="선택한 섹터 경로"></div>
+        </div>
+        <div class="rank-chart-frame rank-chart-frame--tall" id="sectorRanksChartFrame" hidden>
+          <div class="rank-chart-viewport" id="sectorRanksChartViewport">
+            <div class="rank-chart-content" id="sectorRanksChartContent">
+              <canvas id="sectorRanksChart" role="img" aria-label="선택 섹터의 시점별 순위 추이"></canvas>
+            </div>
+          </div>
+          <div id="sectorRanksChartAxis" class="rank-chart-axis" aria-hidden="true"></div>
+        </div>
+        <p class="rank-chart-sync sub"><span>표를 좌우로 스크롤하면 차트도 같은 날짜 구간으로 이동합니다.</span><span id="sectorRanksSyncDate"></span></p>
+        <div id="sectorRanksDetailRow" hidden>
+          <span id="sectorRanksDetail" role="status"></span>
+          <button type="button" class="ib" id="sectorRanksMembersOpen" aria-haspopup="dialog"
+            aria-controls="sectorRanksMembersDialog" hidden>구성 종목·비중</button>
+        </div>
+        <dialog class="panel sector-chart-dialog" id="sectorRanksMembersDialog" aria-labelledby="sectorRanksMembersTitle">
+          <div class="sh"><div><h3 id="sectorRanksMembersTitle"></h3>
+            <div id="sectorRanksMembersMeta" class="sub" role="status"></div></div>
+            <form method="dialog"><button class="ib" autofocus>닫기</button></form>
+          </div>
+          <p id="sectorRanksMembersNote" class="sub"></p>
+          <div class="tw">
+            <table id="sectorRanksMembersTable" data-fixed-order>
+              <thead><tr><th scope="col" class="c">순서</th><th scope="col" class="l">종목</th>
+                <th scope="col">시작일 시총(억원)</th><th scope="col">비중</th></tr></thead>
+              <tbody id="sectorRanksMembersBody"></tbody>
+            </table>
+          </div>
+        </dialog>
+        <div class="tw" id="sectorRanksViewport" role="region" aria-label="시점별 섹터 순위표" tabindex="0">
+          <table id="sectorRanksTable" data-fixed-order aria-label="날짜별 전체 섹터 순위"></table>
+        </div>
+        <details class="crit">
+          <summary>순위와 색상 기준</summary>
+          <p>주간 보기에서 이번 주 순위는 매 거래일 장 마감 자료로 갱신합니다. 마지막 거래일 자료가 들어오면 그 주 순위가 확정됩니다. 월간 열은 해당 월의 마지막 저장 거래일입니다. 연말로 이동을 고르면 그해 마지막 저장 거래일로 이동합니다. 조회일을 직접 고르면 해당 날짜까지의 순위를 표시합니다. 날짜를 비우면 대시보드 기준일을 사용합니다. 순위표에서 섹터를 누르면 같은 섹터의 경로가 차트와 표에 같은 색으로 표시됩니다. 최대 5개까지 비교할 수 있습니다.</p>
+          <p>대분류·중분류 모두 기간 시작일의 시가총액을 비중으로 사용합니다. 시작일과 기준일 가격 및 시작일 시총을 확인할 수 있는 소속 종목이 2개 이상이면 계산합니다. 대분류 안에서 여러 중분류에 속한 종목은 한 번만 반영합니다. 배당은 제외하고, 주식병합 등으로 종가 간 등락률과 거래소 기준가 대비 등락률이 다를 때는 거래소 등락률을 사용합니다.</p>
+          <p>월간·2개월·3개월 수익률은 기준일이 속한 달의 1·2·3개월 전 월말 종가를 기준으로 계산합니다. 5·20거래일 초과수익은 시총 가중 수익률에서 비교지수의 수익률을 뺀 값입니다. 종합 순위는 20·5·3거래일 초과수익의 백분위에 각각 35%·30%·15%, 20일 이동평균선 위에 있는 구성 종목 비율의 백분위에 20%를 반영합니다.</p>
+          <p>월간 보기에서 월간·2개월·3개월 수익률을 선택하면 최근 완료된 3개월의 월말 순위를 비교합니다. 상위 25%에 든 섹터를 상위권으로 봅니다. 주도 지속은 최근 2개월 연속 상위권이며, 3개월 연속 섹터를 먼저 표시합니다. 상위권 이탈은 2개월 연속 상위권이던 섹터가 최신 완료 월에 상위권 밖으로 내려간 경우입니다.</p>
+          <p>그 외 화면에서 하위권 반등은 두 시점 전 하위 25%에서 현재까지 5계단 이상 오른 경우입니다. 상위권 이탈은 두 시점 전 5위 안에 있다가 현재 5위 밖으로 내려간 경우입니다. 상위 5위 점유에는 현재 상위 5개 섹터가 최근 최대 5개 시점의 상위 5위에 들어간 횟수를 표시합니다.</p>
+          <p>과거 복원분은 2026년 12월 작업 당시 kdash의 섹터 분류표를 KRX 과거 시세에 적용하고, 같은 기준으로 과거 순위를 계산합니다. 과거에만 상장됐거나 지금 분류표에 없는 종목은 반영되지 않을 수 있습니다. 순위는 가격 기준 상대강도를 보여줍니다. <a href="https://github.com/kdk0107/marcap" target="_blank" rel="noopener noreferrer">KRX 과거 시세 보관 자료</a></p>
+        </details>
+      </div>
+    </section>
+
     <section class="sec" id="sectorTurnover" aria-labelledby="sectorTurnoverTitle">
       <div class="sh">
         <div><h2 id="sectorTurnoverTitle">섹터 거래대금</h2>
@@ -533,79 +606,6 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
       <details class="crit"><summary>집계 기준</summary>
         <p>선택한 시장·기간·분류에서 외국인과 기관 전체의 섹터별 실제 순매수대금(매수대금−매도대금)을 비교합니다. 두 주체가 모두 순매수하거나 모두 순매도한 섹터를 각각 표시합니다. 동반 섹터를 먼저 표시하며, 각 구분에서 같은 방향의 순매수액 또는 순매도액 합계가 큰 순으로 정렬합니다. 5·20거래일은 기간 누적입니다.</p>
       </details>
-    </section>
-
-    <section class="sec" id="sectorRanks" aria-labelledby="sectorRanksTitle">
-      <div class="sh"><div><h2 id="sectorRanksTitle">섹터 순위 변화</h2><div class="sub" id="sectorRanksMeta" role="status"></div></div>
-        <div class="rank-controls">
-          <div class="seg" id="sectorRanksLevel" role="group" aria-label="섹터 순위 분류">
-            <button type="button" data-level="major" aria-pressed="false">대분류</button>
-            <button type="button" data-level="middle" class="on" aria-pressed="true">중분류</button>
-          </div>
-          <select class="ib" id="sectorRanksInterval" aria-label="순위 표의 시간 간격">
-            <option value="week" selected>주간 · 최근 208주</option><option value="month">월간 · 3년</option><option value="day">일간 · 최근 25거래일</option>
-          </select>
-          <select class="ib" id="sectorRanksMode" aria-label="섹터 순위 기준">
-            <option value="6" selected>2개월 누적 수익률</option><option value="4">3개월 누적 수익률</option><option value="3">월간 수익률</option><option value="0">종합 순위</option><option value="1">5거래일 초과수익</option><option value="2">20거래일 초과수익</option>
-          </select>
-          <select class="ib" id="sectorRanksYear" aria-label="섹터 순위 연말로 이동" disabled>
-            <option value="">연말로 이동</option>
-          </select>
-          <label class="sub">조회일 <input class="ib" type="date" id="sectorRanksDate" aria-label="섹터 순위 조회일"></label>
-        </div>
-      </div>
-      <div class="panel" id="sectorRanksContent" hidden>
-        <p class="sub" id="sectorRanksComparison"></p>
-        <div class="rank-summary">
-          <section><h3 id="sectorRanksRiseTitle">상위권 진입</h3><ul id="sectorRanksRise"></ul></section>
-          <section><h3 id="sectorRanksTopTitle">주도 지속</h3><ul id="sectorRanksTop"></ul></section>
-          <section><h3 id="sectorRanksFallTitle">상위권 이탈</h3><ul id="sectorRanksFall"></ul></section>
-        </div>
-        <div class="rank-controls">
-          <select class="ib" id="sectorRanksAdd" aria-label="섹터 경로 추가"><option value="">섹터 경로 추가</option></select>
-          <div class="rank-selections" id="sectorRanksSelections" aria-label="선택한 섹터 경로"></div>
-        </div>
-        <div class="rank-chart-frame rank-chart-frame--tall" id="sectorRanksChartFrame" hidden>
-          <div class="rank-chart-viewport" id="sectorRanksChartViewport">
-            <div class="rank-chart-content" id="sectorRanksChartContent">
-              <canvas id="sectorRanksChart" role="img" aria-label="선택 섹터의 시점별 순위 추이"></canvas>
-            </div>
-          </div>
-          <div id="sectorRanksChartAxis" class="rank-chart-axis" aria-hidden="true"></div>
-        </div>
-        <p class="rank-chart-sync sub"><span>표를 좌우로 스크롤하면 차트도 같은 날짜 구간으로 이동합니다.</span><span id="sectorRanksSyncDate"></span></p>
-        <div id="sectorRanksDetailRow" hidden>
-          <span id="sectorRanksDetail" role="status"></span>
-          <button type="button" class="ib" id="sectorRanksMembersOpen" aria-haspopup="dialog"
-            aria-controls="sectorRanksMembersDialog" hidden>구성 종목·비중</button>
-        </div>
-        <dialog class="panel sector-chart-dialog" id="sectorRanksMembersDialog" aria-labelledby="sectorRanksMembersTitle">
-          <div class="sh"><div><h3 id="sectorRanksMembersTitle"></h3>
-            <div id="sectorRanksMembersMeta" class="sub" role="status"></div></div>
-            <form method="dialog"><button class="ib" autofocus>닫기</button></form>
-          </div>
-          <p id="sectorRanksMembersNote" class="sub"></p>
-          <div class="tw">
-            <table id="sectorRanksMembersTable" data-fixed-order>
-              <thead><tr><th scope="col" class="c">순서</th><th scope="col" class="l">종목</th>
-                <th scope="col">시작일 시총(억원)</th><th scope="col">비중</th></tr></thead>
-              <tbody id="sectorRanksMembersBody"></tbody>
-            </table>
-          </div>
-        </dialog>
-        <div class="tw" id="sectorRanksViewport" role="region" aria-label="시점별 섹터 순위표" tabindex="0">
-          <table id="sectorRanksTable" data-fixed-order aria-label="날짜별 전체 섹터 순위"></table>
-        </div>
-        <details class="crit">
-          <summary>순위와 색상 기준</summary>
-          <p>주간 보기에서 이번 주 순위는 매 거래일 장 마감 자료로 갱신합니다. 마지막 거래일 자료가 들어오면 그 주 순위가 확정됩니다. 월간 열은 해당 월의 마지막 저장 거래일입니다. 연말로 이동을 고르면 그해 마지막 저장 거래일로 이동합니다. 조회일을 직접 고르면 해당 날짜까지의 순위를 표시합니다. 날짜를 비우면 대시보드 기준일을 사용합니다. 순위표에서 섹터를 누르면 같은 섹터의 경로가 차트와 표에 같은 색으로 표시됩니다. 최대 5개까지 비교할 수 있습니다.</p>
-          <p>대분류·중분류 모두 기간 시작일의 시가총액을 비중으로 사용합니다. 시작일과 기준일 가격 및 시작일 시총을 확인할 수 있는 소속 종목이 2개 이상이면 계산합니다. 대분류 안에서 여러 중분류에 속한 종목은 한 번만 반영합니다. 배당은 제외하고, 주식병합 등으로 종가 간 등락률과 거래소 기준가 대비 등락률이 다를 때는 거래소 등락률을 사용합니다.</p>
-          <p>월간·2개월·3개월 수익률은 기준일이 속한 달의 1·2·3개월 전 월말 종가를 기준으로 계산합니다. 5·20거래일 초과수익은 시총 가중 수익률에서 비교지수의 수익률을 뺀 값입니다. 종합 순위는 20·5·3거래일 초과수익의 백분위에 각각 35%·30%·15%, 20일 이동평균선 위에 있는 구성 종목 비율의 백분위에 20%를 반영합니다.</p>
-          <p>월간 보기에서 월간·2개월·3개월 수익률을 선택하면 최근 완료된 3개월의 월말 순위를 비교합니다. 상위 25%에 든 섹터를 상위권으로 봅니다. 주도 지속은 최근 2개월 연속 상위권이며, 3개월 연속 섹터를 먼저 표시합니다. 상위권 이탈은 2개월 연속 상위권이던 섹터가 최신 완료 월에 상위권 밖으로 내려간 경우입니다.</p>
-          <p>그 외 화면에서 하위권 반등은 두 시점 전 하위 25%에서 현재까지 5계단 이상 오른 경우입니다. 상위권 이탈은 두 시점 전 5위 안에 있다가 현재 5위 밖으로 내려간 경우입니다. 상위 5위 점유에는 현재 상위 5개 섹터가 최근 최대 5개 시점의 상위 5위에 들어간 횟수를 표시합니다.</p>
-          <p>과거 복원분은 2026년 12월 작업 당시 kdash의 섹터 분류표를 KRX 과거 시세에 적용하고, 같은 기준으로 과거 순위를 계산합니다. 과거에만 상장됐거나 지금 분류표에 없는 종목은 반영되지 않을 수 있습니다. 순위는 가격 기준 상대강도를 보여줍니다. <a href="https://github.com/kdk0107/marcap" target="_blank" rel="noopener noreferrer">KRX 과거 시세 보관 자료</a></p>
-        </details>
-      </div>
     </section>
 
     <section class="panel" id="sectorLeadership" aria-labelledby="sectorLeadershipTitle">
