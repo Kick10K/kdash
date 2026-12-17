@@ -1,6 +1,6 @@
 "use strict";
 
-function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, etfHoldings, weeklyPoints = 52, extendedFrom, maxSelections = 4}) {
+function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, etfHoldings, weeklyPoints = 52, extendedFrom, maxSelections = 4, defaultToTopFive = false}) {
   const get = id => document.getElementById("sectorRanks" + id);
   const root = get("");
   const colors = ["#bf4665", "#198577", "#7660bb", "#b5691c", "#347ac9"].slice(0, maxSelections);
@@ -513,15 +513,19 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, e
     if (!latest) return;
     const summary = moves();
     if (!initializedLevels.has(level)) {
-      const {entries, leaders, exits} = leadershipSummary();
-      const defaults = (interval === "month" && period
-        ? [leaders[0], entries[0], exits[0]]
-        : [summary.rose[0], latest.ranked[0], summary.fell[0]]).filter(Boolean);
-      for (const row of latest.ranked) {
-        if (defaults.length >= 2) break;
-        if (!defaults.some(item => item.name === row.name)) defaults.push(row);
+      if (defaultToTopFive) {
+        summary.top.slice(0, maxSelections).forEach(row => select(row.name));
+      } else {
+        const {entries, leaders, exits} = leadershipSummary();
+        const defaults = (interval === "month" && period
+          ? [leaders[0], entries[0], exits[0]]
+          : [summary.rose[0], latest.ranked[0], summary.fell[0]]).filter(Boolean);
+        for (const row of latest.ranked) {
+          if (defaults.length >= 2) break;
+          if (!defaults.some(item => item.name === row.name)) defaults.push(row);
+        }
+        defaults.forEach(row => select(row.name));
       }
-      defaults.forEach(row => select(row.name));
       initializedLevels.add(level);
     }
     renderSelection(summary);
