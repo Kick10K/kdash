@@ -66,3 +66,12 @@
   .rank-summary button{font-size:12px}
   .rank-chart-frame{height:calc(180px * var(--rank-chart-height-scale,1))}
 }
+
+.rank-momentum{margin:0 0 16px;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--panel2)}
+.rank-momentum .sh{margin-bottom:8px}
+.rank-momentum-viewport{max-height:440px;margin-bottom:6px}
+.rank-momentum table{width:100%;white-space:nowrap}
+.rank-momentum td:first-child{text-align:left}
+.rank-momentum td button{padding:4px 8px;border-radius:4px;background:transparent;cursor:pointer;border:1px solid var(--line);font-weight:700}
+.rank-momentum td button:hover{border-color:var(--accent)}
+.rank-momentum td:nth-child(3){font-variant-numeric:tabular-nums;color:var(--muted)}

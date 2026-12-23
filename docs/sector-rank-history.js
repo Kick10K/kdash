@@ -16,6 +16,7 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, e
   let level = "middle", selected = selections.middle;
   let history, downloaded, source, asOf, provisional, inspected, columns = [], displayed = false;
   let monthEnds = new Set(), leadershipMonths = [];
+  let momentumColumns = [], momentumCandidates = [];
   let pinnedPoint, hoverPoint, highlightedPoint, rankChart;
   const initializedLevels = new Set();
   const memberFiles = new Map();
@@ -172,6 +173,46 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, e
     const fell = across.filter(row => row.prev <= 5 && row.rank > 5)
       .sort((a, b) => a.delta - b.delta).slice(0, 5);
     return {latest, recent, earlier, top, rose, fell};
+  }
+
+  function renderMomentum() {
+    const control = get("MomentumWeeks");
+    if (!control) return;
+    const lengths = control.value === "auto" ? [3, 4, 5, 6] : [Number(control.value)];
+    const latest = momentumColumns.at(-1);
+    const candidates = new Map();
+    const windows = lengths.map(weeks => momentumColumns.slice(-weeks - 1))
+      .filter((path, i) => path.length === lengths[i] + 1 &&
+        path.every(column => column.revision === latest.revision) &&
+        (Date.parse(periodKey(latest.day, "week")) - Date.parse(periodKey(path[0].day, "week"))) === lengths[i] * 604800000);
+    for (const path of windows) {
+      const first = path[0], count = latest.ranked.length;
+      for (const row of latest.ranked) {
+        const ranks = path.map(column => column.lookup.get(row.name)?.rank);
+        if (ranks.some(rank => rank === undefined)) continue;
+        const start = ranks[0], gain = start - row.rank;
+        const up = ranks.slice(1).filter((rank, index) => rank < ranks[index]).length;
+        const down = ranks.slice(1).filter((rank, index) => rank > ranks[index]).length;
+        if (start <= first.ranked.length / 3 || gain < Math.max(2, Math.ceil(count * .2)) ||
+            up < 2 || up <= down || row.rank - Math.min(...ranks) > Math.max(1, Math.floor(count * .1))) continue;
+        const previous = candidates.get(row.name);
+        if (!previous || gain > previous.gain) {
+          candidates.set(row.name, {name: row.name, startDay: first.day, ranks, gain, up, rank: row.rank});
+        }
+      }
+    }
+    momentumCandidates = [...candidates.values()].sort((a, b) => a.rank - b.rank || b.gain - a.gain);
+    get("MomentumMeta").textContent = latest
+      ? latest.day + " 기준 · " + (periods[get("Mode").value]?.name || get("Mode").selectedOptions[0].textContent) + " · " + momentumCandidates.length + "개 섹터 추적"
+      : "주간 순위 자료 부족";
+    get("MomentumRows").innerHTML = momentumCandidates.length ? momentumCandidates.map(row =>
+      '<tr><td><button type="button" data-sector="' + esc(row.name) + '"' + colorStyle(row.name) + '>' +
+      esc(row.name) + '</button></td><td>' + dateLabel(row.startDay) + '</td><td>' +
+      row.ranks.join(" → ") + '위</td><td><strong>+' + row.gain + '계단</strong></td><td>' +
+      row.up + '/' + (row.ranks.length - 1) + '주</td><td><strong>' + row.rank + '위</strong></td></tr>'
+    ).join("") : '<tr><td colspan="6" class="sub">' +
+      (windows.length ? "조건에 해당하는 섹터 없음" : "같은 분류 기준의 연속 주간 자료 부족") + '</td></tr>';
+    get("MomentumChart").disabled = !momentumCandidates.length;
   }
 
   function leadershipSummary() {
@@ -469,6 +510,7 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, e
     highlightedPoint = undefined;
     syncPoint();
     summaries(summary);
+    renderMomentum();
     details();
   }
 
@@ -494,6 +536,11 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, e
     const cutoff = dateInput.value || asOf;
     const byPeriod = new Map();
     const available = series.filter(([day]) => day <= cutoff);
+    if (get("MomentumWeeks")) {
+      const byWeek = new Map();
+      for (const [day, snapshot] of available) byWeek.set(periodKey(day, "week"), [day, snapshot]);
+      momentumColumns = [...byWeek.values()].slice(-9).map(([day, snapshot]) => rankColumn(day, snapshot, mode));
+    }
     for (const [day, snapshot] of available) byPeriod.set(periodKey(day, interval), [day, snapshot]);
     const included = [...byPeriod.values()].slice(-sizeLimit[interval]);
     columns = included.map(([day, snapshot]) => rankColumn(day, snapshot, mode));
@@ -610,6 +657,13 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, e
     render();
   }
 
+  get("MomentumWeeks")?.addEventListener("change", renderMomentum);
+  get("MomentumChart")?.addEventListener("click", () => {
+    selected.clear();
+    momentumCandidates.slice(0, maxSelections).forEach(row => select(row.name));
+    inspected = undefined;
+    renderSelection();
+  });
   for (const id of ["Interval", "Mode"]) get(id).addEventListener("change", render);
   get("Date").addEventListener("change", event => moveToDate(event.target.value));
   yearControl?.addEventListener("change", () => {

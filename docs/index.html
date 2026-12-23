@@ -6,7 +6,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap">
 <link rel="stylesheet" href="market-nav.css?v=2">
-<link rel="stylesheet" href="sector-rank-view.css?v=4">
+<link rel="stylesheet" href="sector-rank-view.css?v=5">
 <script>
 const kdSectionLinks = new Set(["#sectorRanks", "#sectorTurnover", "#sectorRotation", "#sectorJointFlow", "#sectorLeadership", "#etfTrends", "#sectorTrends", "#sector", "#flow"]);
 document.documentElement.dataset.koreaView =
@@ -412,6 +412,18 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
         </div>
       </div>
       <div class="panel" id="sectorRanksContent" hidden>
+        <section class="rank-momentum" aria-labelledby="sectorRanksMomentumTitle">
+          <div class="sh"><div><h3 id="sectorRanksMomentumTitle">추적 중인 상승 섹터</h3><div class="sub" id="sectorRanksMomentumMeta"></div></div>
+            <div class="rank-controls"><select class="ib" id="sectorRanksMomentumWeeks" aria-label="상승 섹터 추적 기간">
+              <option value="auto" selected>최근 3~6주 자동 탐색</option><option value="3">3주</option><option value="4">4주</option><option value="6">6주</option><option value="8">8주</option>
+            </select><button type="button" class="ib" id="sectorRanksMomentumChart">상위 5개 차트로 보기</button></div>
+          </div>
+          <div class="tw rank-momentum-viewport"><table data-fixed-order aria-label="하위권에서 상승하는 섹터">
+            <thead><tr><th>섹터</th><th>시작일</th><th>주간 순위 경로</th><th>상승 계단</th><th>상승 주차</th><th>현재</th></tr></thead>
+            <tbody id="sectorRanksMomentumRows"></tbody>
+          </table></div>
+          <small class="sub">시작 순위 하위 ⅔ · 전체 섹터 수의 20% 이상 개선 · 상승 주차가 하락 주차보다 많고 최근 순위가 구간 최고 순위에 근접한 섹터 · 현재 순위순</small>
+        </section>
         <p class="sub" id="sectorRanksComparison"></p>
         <div class="rank-summary">
           <section><h3 id="sectorRanksRiseTitle">상위권 진입</h3><ul id="sectorRanksRise"></ul></section>
@@ -810,8 +822,8 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
 <script src="stock-link.js?v=2"></script>
 <script src="active-etf-view.js?v=3"></script>
 <script src="market-size-view.js?v=2"></script>
-<script src="sector-groups.js?v=1"></script>
-<script src="sector-rank-history.js?v=20"></script>
+<script src="sector-groups.js?v=2"></script>
+<script src="sector-rank-history.js?v=21"></script>
 <script src="sector-turnover-view.js?v=3"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script>
