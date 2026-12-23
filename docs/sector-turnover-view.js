@@ -17,10 +17,27 @@ function createSectorTurnoverView({loadScript, fN, esc, stockLink, etf = false})
     return fN(value / 100, 1) + "억";
   }
 
-  function turnoverPoint(current, prior, name, index) {
-    const amount = current?.[index]?.[name]?.[0] ?? null;
+  const industryCache = new WeakMap();
+  function breakdown(snapshot, grouping) {
+    if (!snapshot) return undefined;
+    if (grouping === "major") return snapshot[2];
+    if (grouping !== "industry") return snapshot[1];
+    if (industryCache.has(snapshot)) return industryCache.get(snapshot);
+    const mapped = {};
+    for (const [leaf, values] of Object.entries(snapshot[1])) {
+      const name = window.KD_INDUSTRY_GROUPS?.parents?.[leaf] || "기타 업종";
+      const total = mapped[name] ||= [0,0];
+      total[0] += values[0];
+      total[1] += values[1];
+    }
+    industryCache.set(snapshot,mapped);
+    return mapped;
+  }
+
+  function turnoverPoint(current, prior, name, grouping) {
+    const amount = breakdown(current, grouping)?.[name]?.[0] ?? null;
     if (amount === null || prior.length !== baselineSessions) return {amount, average: null, ratio: null};
-    const average = mean(prior.map(day => day?.[index]?.[name]?.[0]));
+    const average = mean(prior.map(day => breakdown(day, grouping)?.[name]?.[0]));
     const ratio = average > 0 ? amount / average : null;
     return {amount, average, ratio};
   }
@@ -50,7 +67,7 @@ function createSectorTurnoverView({loadScript, fN, esc, stockLink, etf = false})
     const name = button.dataset.turnoverSector;
     const day = date, grouping = level;
     const payload = window.KD_SECTOR_TURNOVER;
-    const [amount, count] = payload.days[day][grouping === "major" ? 2 : 1][name];
+    const [amount, count] = breakdown(payload.days[day],grouping)[name];
     const request = membersRequest = {};
     const summary = get("MembersMeta"), results = get("MembersResults"), rows = get("MembersRows");
     get("MembersTitle").textContent = name + " 구성종목";
@@ -66,7 +83,9 @@ function createSectorTurnoverView({loadScript, fN, esc, stockLink, etf = false})
       if (loadedDay !== day || revision !== payload.revision) throw new Error("Mismatched turnover data");
       const members = grouping === "major"
         ? Object.values(groups).filter(([parent]) => parent === name).flatMap(([, stocks]) => stocks)
-        : groups[name]?.[1];
+        : grouping === "industry"
+          ? Object.entries(groups).filter(([leaf]) => (window.KD_INDUSTRY_GROUPS?.parents?.[leaf] || "기타 업종") === name).flatMap(([, [, stocks]]) => stocks)
+          : groups[name]?.[1];
       if (members?.length !== count) throw new Error("Mismatched turnover constituents");
       const sorted = [...members].sort((a, b) => b[2] - a[2] || a[0].localeCompare(b[0]));
       const total = sorted.reduce((sum, stock) => sum + stock[2], 0);
@@ -99,17 +118,17 @@ function createSectorTurnoverView({loadScript, fN, esc, stockLink, etf = false})
     const limit = Number(windowControl.value);
     const first = Math.max(0, entries.length - limit);
     const dates = entries.slice(first).map(([day]) => day);
-    const index = level === "major" ? 2 : 1;
+    const grouping = level;
     const windows = entries.slice(first).map(([, snapshot], offset) => {
       const end = first + offset;
       return {snapshot, prior: entries.slice(Math.max(0, end - baselineSessions), end).map(([, day]) => day)};
     });
-    const rows = Object.entries(current[index]).map(([name, [, count]]) => {
-      const points = windows.map(({snapshot, prior}) => turnoverPoint(snapshot, prior, name, index));
+    const rows = Object.entries(breakdown(current, grouping)).map(([name, [, count]]) => {
+      const points = windows.map(({snapshot, prior}) => turnoverPoint(snapshot, prior, name, grouping));
       const latest = points.at(-1), previous = windows.at(-1).prior;
       const share = !etf ? latest.amount / current[0] * 100 : null;
       const pastShare = !etf && previous.length === baselineSessions ? mean(previous.map(day => {
-        const amount = day?.[index]?.[name]?.[0];
+        const amount = breakdown(day, grouping)?.[name]?.[0];
         return Number.isFinite(amount) && day[0] > 0 ? amount / day[0] * 100 : null;
       })) : null;
       return {name, count, points, latest, share, pastShare};

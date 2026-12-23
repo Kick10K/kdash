@@ -9,13 +9,15 @@ OUT_DIR = ROOT / "docs" / "data"           # 대시보드가 읽는 결과물
 
 SECTOR_RULES = ROOT / "sectors" / "sector_rules.csv"     # 대시보드 섹터명 ↔ 네이버 테마 키워드
 SECTORS_AUTO = ROOT / "sectors" / "sectors_auto.csv"     # 자동 수집된 종목-섹터 매핑
-SECTORS_MANUAL = ROOT / "sectors" / "sectors_manual.csv" # 직접 지정(우선 적용)
+SECTORS_MANUAL = ROOT / "sectors" / "sectors_manual.csv" # 기존 테마 자료(만료)
+INDUSTRY_CLASSIFICATION = ROOT / "sectors" / "industry_classification.csv"
+INDUSTRY_TAXONOMY = ROOT / "sectors" / "industry_taxonomy.csv"
 
 INVESTORS = ["사모", "연기금", "투신"]   # 대시보드 3기관
 INST_TOTAL = "기관합계"
 
 # ---- 수급 ----
-EXCLUDE_NAME_WORDS = ["스팩"]   # 이름에 이 단어가 있으면 순위에서 제외
+EXCLUDE_NAME_WORDS = ["스팩", "기업인수목적"]   # 이름에 이 단어가 있으면 순위에서 제외
 TOP_N = 40                 # 화면에 보여줄 기관별 상위 N
 DETECT_TOP_N = 20          # 동시수급·섹터 출현에 쓰는 상위 N (원래 툴 기준)
 STREAK_TOP_N = 30          # 연속 순매수 표 개수

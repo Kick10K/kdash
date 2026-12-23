@@ -9,7 +9,7 @@ def month_number(day):
 
 
 class WeightedSectorRanks:
-    def __init__(self, panel, middle, major):
+    def __init__(self, panel, middle, major, industries=None):
         self.positions = {day: i for i, day in enumerate(panel.dates)}
         self.dates = panel.dates
         self.month_ends = {month_number(day): i for i, day in enumerate(panel.dates)}
@@ -19,7 +19,7 @@ class WeightedSectorRanks:
         self.caps = panel.cap.reindex(columns=self.tickers).to_numpy()
         self.groups = [
             {name: np.flatnonzero(self.tickers.isin(members)) for name, members in group.items()}
-            for group in (middle, major)
+            for group in (middle, major, industries or {})
         ]
 
         close = panel.close.where(panel.close.gt(0))
@@ -52,7 +52,7 @@ class WeightedSectorRanks:
         nearby = components[2] if bases["20"] is not None else components[0]
         levels = [self.rank_group(group, components, nearby, kospi, end, start_positions) for group in self.groups]
         base_dates = {key: self.dates[index] for key, index in bases.items() if index is not None}
-        return [prior_sessions, revision, *levels, base_dates.get("m1"), base_dates]
+        return [prior_sessions, revision, levels[0], levels[1], base_dates.get("m1"), base_dates, levels[2]]
 
     def components(self, end, start):
         if start is None:

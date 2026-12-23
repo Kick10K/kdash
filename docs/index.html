@@ -135,7 +135,6 @@ td.sum{background:var(--sum-bg)}
 .grip{height:14px;cursor:ns-resize;display:flex;justify-content:center;align-items:center;touch-action:none;user-select:none}
 .grip::before{content:"";width:48px;height:4px;border-radius:2px;background:var(--line);transition:background .15s}
 .grip:hover::before,.grip.on::before{background:var(--accent)}
-.secsel{font-size:12px;padding:3px 6px;border:1px solid var(--line);border-radius:6px;background:var(--panel);max-width:150px}
 .stack{display:flex;flex-direction:column;align-items:flex-end;gap:1px}
 .stack.l{align-items:flex-start}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
@@ -397,10 +396,11 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
         <div class="rank-controls">
           <div class="seg" id="sectorRanksLevel" role="group" aria-label="섹터 순위 분류">
             <button type="button" data-level="major" aria-pressed="false">대분류</button>
-            <button type="button" data-level="middle" class="on" aria-pressed="true">중분류</button>
+            <button type="button" data-level="industry" aria-pressed="false">중분류</button>
+            <button type="button" data-level="middle" class="on" aria-pressed="true">소분류</button>
           </div>
           <select class="ib" id="sectorRanksInterval" aria-label="순위 표의 시간 간격">
-            <option value="week" selected>주간 · 최근 208주</option><option value="month">월간 · 3년</option><option value="day">일간 · 최근 25거래일</option>
+            <option value="week" selected>주간 · 최대 208주</option><option value="month">월간 · 최대 3년</option><option value="day">일간 · 최근 25거래일</option>
           </select>
           <select class="ib" id="sectorRanksMode" aria-label="섹터 순위 기준">
             <option value="6" selected>2개월 누적 수익률</option><option value="4">3개월 누적 수익률</option><option value="3">월간 수익률</option><option value="0">종합 순위</option><option value="1">5거래일 초과수익</option><option value="2">20거래일 초과수익</option>
@@ -424,6 +424,7 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
           </table></div>
           <small class="sub">시작 순위 하위 ⅔ · 전체 섹터 수의 20% 이상 개선 · 상승 주차가 하락 주차보다 많고 최근 순위가 구간 최고 순위에 근접한 섹터 · 현재 순위순</small>
         </section>
+        <p class="sub" id="industryReviewStatus"></p>
         <p class="sub" id="sectorRanksComparison"></p>
         <div class="rank-summary">
           <section><h3 id="sectorRanksRiseTitle">상위권 진입</h3><ul id="sectorRanksRise"></ul></section>
@@ -468,7 +469,7 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
         <details class="crit">
           <summary>순위와 색상 기준</summary>
           <p>주간 보기에서 이번 주 순위는 매 거래일 장 마감 자료로 갱신합니다. 마지막 거래일 자료가 들어오면 그 주 순위가 확정됩니다. 월간 열은 해당 월의 마지막 저장 거래일입니다. 연말로 이동을 고르면 그해 마지막 저장 거래일로 이동합니다. 조회일을 직접 고르면 해당 날짜까지의 순위를 표시합니다. 날짜를 비우면 대시보드 기준일을 사용합니다. 순위표에서 섹터를 누르면 같은 섹터의 경로가 차트와 표에 같은 색으로 표시됩니다. 최대 5개까지 비교할 수 있습니다.</p>
-          <p>대분류·중분류 모두 기간 시작일의 시가총액을 비중으로 사용합니다. 시작일과 기준일 가격 및 시작일 시총을 확인할 수 있는 소속 종목이 2개 이상이면 계산합니다. 대분류 안에서 여러 중분류에 속한 종목은 한 번만 반영합니다. 배당은 제외하고, 주식병합 등으로 종가 간 등락률과 거래소 기준가 대비 등락률이 다를 때는 거래소 등락률을 사용합니다.</p>
+          <p>대분류·소분류 모두 기간 시작일의 시가총액을 비중으로 사용합니다. 시작일과 기준일 가격 및 시작일 시총을 확인할 수 있는 소속 종목이 2개 이상이면 계산합니다. 모든 종목은 하나의 소분류에만 소속되며 대분류도 같은 구성 종목을 합산합니다. 신규 분류는 전 종목 과거 시세를 확보한 구간부터 표시합니다. 그 이전 날짜를 조회하면 이전 산업분류 자료를 별도로 표시합니다. 동일 분류 구간만 차트로 연결합니다. 과거 가격에 현재 분류를 적용한 결과는 당시 사업 분류를 완전히 재현하지 못합니다. 배당은 제외하고, 주식병합 등으로 종가 간 등락률과 거래소 기준가 대비 등락률이 다를 때는 거래소 등락률을 사용합니다.</p>
           <p>월간·2개월·3개월 수익률은 기준일이 속한 달의 1·2·3개월 전 월말 종가를 기준으로 계산합니다. 5·20거래일 초과수익은 시총 가중 수익률에서 비교지수의 수익률을 뺀 값입니다. 종합 순위는 20·5·3거래일 초과수익의 백분위에 각각 35%·30%·15%, 20일 이동평균선 위에 있는 구성 종목 비율의 백분위에 20%를 반영합니다.</p>
           <p>월간 보기에서 월간·2개월·3개월 수익률을 선택하면 최근 완료된 3개월의 월말 순위를 비교합니다. 상위 25%에 든 섹터를 상위권으로 봅니다. 주도 지속은 최근 2개월 연속 상위권이며, 3개월 연속 섹터를 먼저 표시합니다. 상위권 이탈은 2개월 연속 상위권이던 섹터가 최신 완료 월에 상위권 밖으로 내려간 경우입니다.</p>
           <p>그 외 화면에서 하위권 반등은 두 시점 전 하위 25%에서 현재까지 5계단 이상 오른 경우입니다. 상위권 이탈은 두 시점 전 5위 안에 있다가 현재 5위 밖으로 내려간 경우입니다. 상위 5위 점유에는 현재 상위 5개 섹터가 최근 최대 5개 시점의 상위 5위에 들어간 횟수를 표시합니다.</p>
@@ -484,7 +485,8 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
         <div class="rank-controls">
           <div class="seg" id="sectorTurnoverLevel" role="group" aria-label="거래대금 섹터 분류">
             <button type="button" data-level="major" aria-pressed="false">대분류</button>
-            <button type="button" class="on" data-level="middle" aria-pressed="true">중분류</button>
+            <button type="button" data-level="industry" aria-pressed="false">중분류</button>
+            <button type="button" class="on" data-level="middle" aria-pressed="true">소분류</button>
           </div>
           <select class="ib" id="sectorTurnoverWindow" aria-label="거래대금 표시 기간">
             <option value="10">10거래일</option><option value="20" selected>20거래일</option><option value="60">60거래일</option>
@@ -534,7 +536,8 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
         </div>
         <div class="seg" id="rotationLevel" role="group" aria-label="섹터 이동 분류">
           <button type="button" data-value="major" aria-pressed="false">대분류</button>
-          <button type="button" class="on" data-value="middle" aria-pressed="true">중분류</button>
+          <button type="button" data-value="industry" aria-pressed="false">중분류</button>
+            <button type="button" class="on" data-value="middle" aria-pressed="true">소분류</button>
         </div>
       </div>
       <div class="rotation-controls">
@@ -567,8 +570,8 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
       </details>
       <details class="crit">
         <summary>분류 기준</summary>
-        <p>수급 집계에서 종목은 중분류 하나에 배정합니다. 주력 사업을 확인해 직접 지정한 분류를 우선 적용합니다. 직접 지정이 없으면 네이버 증권 업종에서 하나로 확인되는 섹터를 사용하고, 업종 후보가 없으면 테마 후보가 하나인 경우에 그 섹터를 사용합니다. 근거가 없거나 여러 후보 중 하나를 확정할 수 없는 종목은 ‘미분류 종목’에 표시합니다. 섹터 순위·패턴에서는 테마별 주가 흐름도 보기 위해 자동 테마 종목의 중복 소속을 허용합니다.</p>
-        <p>대분류는 아래 매핑에 따라 중분류 금액을 합산한 kdash 자체 분류입니다. 중분류가 없는 종목은 ‘미분류 종목’, 대분류 매핑이 없는 중분류는 ‘기타 업종’에 표시합니다.</p>
+        <p>모든 한국 섹터 분석은 동일한 산업분류 등록부를 사용합니다. 공개 KRICS 구조를 바탕으로 KIND 업종·주요제품과 WICS 업종을 대조한 KDASH 자체 분류이며, 별도 제품 근거가 부족한 기업은 검토 대상으로 관리합니다. 테마는 산업 집계에 중복 반영하지 않습니다.</p>
+        <p>대분류는 KRICS의 공개 9개 섹터를 기준으로 KDASH 소분류를 합산합니다. 소분류가 없는 종목은 ‘미분류 종목’, 대분류 매핑이 없는 소분류는 ‘기타 업종’에 표시합니다.</p>
         <ul id="rotationGroups"></ul>
       </details>
       <details class="crit">
@@ -594,7 +597,8 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
         </div>
         <div class="seg" id="sectorJointLevel" role="group" aria-label="동반 수급 분류">
           <button type="button" data-value="major" aria-pressed="false">대분류</button>
-          <button type="button" class="on" data-value="middle" aria-pressed="true">중분류</button>
+          <button type="button" data-value="industry" aria-pressed="false">중분류</button>
+            <button type="button" class="on" data-value="middle" aria-pressed="true">소분류</button>
         </div>
       </div>
       <div class="sh">
@@ -809,12 +813,7 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
 
     <div class="sh" style="margin-top:22px"><h2>기관합계 연속 순매수</h2><span class="meta">초입 3–4일 · 지속 확인 5일 이상 · 연속기간 누적 매수강도순</span></div>
     <div class="grid g2" id="streaks"></div>
-    <details class="panel crit" style="margin-top:12px">
-      <summary>직접 지정 섹터 내보내기</summary>
-      <p>표에서 바꾼 섹터는 이 브라우저에만 저장됩니다. 아래 내용을 <code>sectors/sectors_manual.csv</code>에 붙여 넣으면 다음 수집부터 반영됩니다.</p>
-      <textarea class="out" id="ovOut" readonly></textarea>
-      <button class="ib" id="ovCopy" style="margin-top:6px">복사</button> <button class="ib" id="ovClear">직접 지정 초기화</button>
-    </details>
+    <p class="sub" style="margin-top:12px">업종 수정은 기업별 산업분류 관리대장에서 관리하며, 모든 한국 수급·순위 계산에 동일하게 반영합니다.</p>
   </section>
 
 </main>
@@ -822,9 +821,10 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
 <script src="stock-link.js?v=2"></script>
 <script src="active-etf-view.js?v=3"></script>
 <script src="market-size-view.js?v=2"></script>
-<script src="sector-groups.js?v=2"></script>
-<script src="sector-rank-history.js?v=21"></script>
-<script src="sector-turnover-view.js?v=3"></script>
+<script src="sector-groups.js?v=3"></script>
+<script src="industry-groups.js?v=1"></script>
+<script src="sector-rank-history.js?v=24"></script>
+<script src="sector-turnover-view.js?v=9"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script>
 (function(){
@@ -849,7 +849,6 @@ function koreaDateLinks(date){
   }
 }
 const store={get(k,d){try{const v=localStorage.getItem("kd_"+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem("kd_"+k,JSON.stringify(v))}catch(e){}}};
-let overrides=store.get("ov",{});
 let dateRequest=0;
 
 /* ---------- format ---------- */
@@ -911,26 +910,8 @@ async function go(d){
 }
 function alertBox(m){const b=$("#banner");b.hidden=false;b.textContent=m}
 
-/* ---------- sector override ---------- */
-function secOf(t,def){return overrides[t]||def||""}
-function secSelect(t,name,def){
-  const names=st.D.sector_names;const cur=secOf(t,def);
-  const opts=['<option value="">미지정</option>'].concat(names.map(n=>`<option${n===cur?" selected":""}>${esc(n)}</option>`));
-  if(cur&&!names.includes(cur))opts.push(`<option selected>${esc(cur)}</option>`);
-  return `<div class="stack l"><select class="secsel" data-t="${t}" data-n="${esc(name)}" aria-label="${esc(name)} 섹터">${opts.join("")}</select><span class="sub">${overrides[t]?'<span class="chip c-acc">직접 지정</span>':(def?"자동 매핑":"")}</span></div>`;
-}
-document.addEventListener("change",e=>{
-  const s=e.target.closest(".secsel");if(!s)return;
-  overrides[s.dataset.t]=s.value;overrides["_n_"+s.dataset.t]=s.dataset.n;
-  if(!s.value){delete overrides[s.dataset.t]}
-  store.set("ov",overrides);renderOv();renderSim();renderLists();
-});
-function renderOv(){
-  const rows=Object.keys(overrides).filter(k=>!k.startsWith("_n_")).map(t=>`${t},${overrides["_n_"+t]||""},${overrides[t]},직접`);
-  $("#ovOut").value="ticker,name,sector,tag\n"+rows.join("\n");
-}
-$("#ovCopy").onclick=async()=>{const t=$("#ovOut");try{await navigator.clipboard.writeText(t.value);$("#ovCopy").textContent="복사됨"}catch(e){t.select()}};
-$("#ovClear").onclick=()=>{overrides={};store.set("ov",overrides);renderOv();renderSim();renderLists()};
+/* ---------- shared industry registry ---------- */
+function secOf(_ticker,def){return def||""}
 
 /* ---------- render ---------- */
 function render(){
@@ -955,7 +936,7 @@ function render(){
   if(koreaView==="sector"){
     renderEtfTrends();renderSectors();renderSectorJointFlow();renderSectorRotation();
     renderSectorRankHistory(st.date,st.src,D.provisional);renderSectorTurnover(st.date,st.src);
-    renderActiveEtf(st.date,st.dates,st.src);renderSim();renderLists();renderStreaks();renderOv();
+    renderActiveEtf(st.date,st.dates,st.src);renderSim();renderLists();renderStreaks();
   }else{
     renderMarket();renderMarketSize(st.date,st.src);renderMarketBreadth();renderMarketFlowTrends();
   }
@@ -1315,8 +1296,20 @@ const patCls=p=>/강한지속/.test(p)?"c-up":/완전악화|하락전환/.test(p
 const badgeCls=b=>({"상승지속":"c-ok","상승피로":"c-warn","건강한 눌림":"c-acc","하락전환 위험":"c-risk","하락지속":"c-risk","반등시도":"c-vio"}[b]||"");
 const rotationInvestors={foreign:"외국인",institution:"기관 전체",retail:"개인",three:"사모·연기금·투신 합산"};
 const rotationGroups=window.KD_SECTOR_GROUPS;
+const industryGroups=window.KD_INDUSTRY_GROUPS;
+const industryParents=industryGroups?.parents||{};
+const levelLabel=level=>level==="major"?"대분류":level==="industry"?"중분류":"소분류";
+if(industryGroups){
+  const review=industryGroups.statuses["추가 검토"]||0;
+  $("#industryReviewStatus").textContent=`KDASH 산업분류 · ${industryGroups.stocks}종목 등록 · ${industryGroups.sectors}개 활성 소분류 · 추가 검토 ${review}종목 · ${industryGroups.asOf} 기준`;
+}
 const rotationParents=new Map(Object.entries(rotationGroups).flatMap(([parent,children])=>children.map(child=>[child,parent])));
-function rotationParent(sector){return sector==="미분류 종목"?sector:rotationParents.get(sector)||"기타 업종"}
+function rotationParent(sector,level="major"){
+  if(sector==="미분류 종목")return sector;
+  if(level==="industry")return industryParents[sector]||"기타 업종";
+  if(level==="middle")return sector;
+  return rotationParents.get(sector)||"기타 업종";
+}
 $("#rotationGroups").innerHTML=Object.entries(rotationGroups).map(([name,children])=>
   `<li><b>${esc(name)}</b> ${children.map(esc).join(" · ")}</li>`).join("");
 
@@ -1383,10 +1376,10 @@ function rotationTotalsHeader(first,basis,showSize=false){
     :showSize?'<th scope="col">기초 시총 (억원)</th><th scope="col">시총 대비 (%)</th>':"";
   return `<thead><tr><th scope="col" class="l">${first}</th><th scope="col">순매수대금 (억원)</th>${extra}</tr></thead>`;
 }
-function groupedRotation(middle){
+function groupedRotation(middle,level="major"){
   const groups=new Map();
   for(const row of middle){
-    const sector=rotationParent(row.sector);
+    const sector=rotationParent(row.sector,level);
     if(!groups.has(sector))groups.set(sector,{sector,actual:0,expected:0,excess:0});
     const total=groups.get(sector);
     total.actual+=row.actual;
@@ -1396,7 +1389,7 @@ function groupedRotation(middle){
   return [...groups.values()];
 }
 function sectorJointRows(foreign,institution,level,sign){
-  const rows=source=>level==="major"?groupedRotation(source):source;
+  const rows=source=>level==="middle"?source:groupedRotation(source,level);
   const institutions=new Map(rows(institution).map(r=>[r.sector,r.actual]));
   return rows(foreign).flatMap(({sector,actual})=>{
     const net=institutions.get(sector);
@@ -1426,7 +1419,7 @@ function renderSectorJointFlow(){
   const foreign=period?.investors?.foreign?.[market],institution=period?.investors?.institution?.[market];
   const meta=$("#sectorJointMeta"),results=$("#sectorJointResults");
   const dates=period?.from&&period.from!==st.D.date?`${period.from}~${st.D.date}`:st.D.date;
-  const scope=`${market==="KS"?"코스피":"코스닥"} · ${level==="major"?"대분류":"중분류"} · ${dates} · ${days==="1"?"당일":days+"거래일 누적"}`;
+  const scope=`${market==="KS"?"코스피":"코스닥"} · ${levelLabel(level)} · ${dates} · ${days==="1"?"당일":days+"거래일 누적"}`;
   results.hidden=true;
   if(!foreign?.length||!institution?.length){
     meta.textContent=scope+" · 외국인·기관 수급 자료 부족";
@@ -1485,7 +1478,7 @@ async function renderSectorJointStocks(selection){
       const rows=snapshot?.[market];
       if(!rows?.length)throw Error("missing snapshot");
       for(const [ticker,name,category,,foreign,institution] of rows){
-        if((level==="major"?rotationParent(category):category)!==sector)continue;
+        if(rotationParent(category,level)!==sector)continue;
         if(!totals.has(ticker))totals.set(ticker,{ticker,name,foreign:0,institution:0});
         const total=totals.get(ticker);
         total.name=name;
@@ -1554,13 +1547,15 @@ async function loadRotationSizes(context){
     if(rotationContext!==context)return;
     const rows=snapshot?.[context.market];
     if(!rows?.length)throw Error("missing snapshot");
-    const middle=new Map(),major=new Map();
+    const middle=new Map(),major=new Map(),industry=new Map();
     for(const [, ,sector,cap] of rows){
       const parent=rotationParent(sector);
       middle.set(sector,(middle.get(sector)||0)+cap);
       major.set(parent,(major.get(parent)||0)+cap);
+      const mid=rotationParent(sector,"industry");
+      industry.set(mid,(industry.get(mid)||0)+cap);
     }
-    context.size={middle,major};
+    context.size={middle,major,industry};
     note.textContent=`시총 대비 기준 ${context.baseDate} 장 마감`;
     renderRotationSizes(context);
   }catch(error){
@@ -1609,10 +1604,11 @@ function renderRotationDetail(){
   $("#rotationDetailBack").hidden=rotationTrail.length<2;
   rotationDetail.hidden=false;
   const request=++rotationRequest;
-  if(rotationOther||level==="major"){
-    const rows=rotationOther?context.other[rotationOther]:context.middle.filter(r=>rotationParent(r.sector)===sector).sort((a,b)=>Math.abs(b[context.basis])-Math.abs(a[context.basis]));
-    const nextLevel=rotationOther?context.level:"middle";
-    $("#rotationDetailBody").innerHTML='<div class="tw scroll-y"><table>'+rotationTotalsHeader(nextLevel==="major"?"대분류":"중분류",context.basis,true)+'<tbody>'+rotationRowsTable(rows,nextLevel,context.basis)+"</tbody></table></div>";
+  if(rotationOther||level==="major"||level==="industry"){
+    const children=context.middle.filter(r=>rotationParent(r.sector,level)===sector);
+    const nextLevel=rotationOther?context.level:level==="major"?"industry":"middle";
+    const rows=rotationOther?context.other[rotationOther]:(level==="major"?groupedRotation(children,"industry"):children).sort((a,b)=>Math.abs(b[context.basis])-Math.abs(a[context.basis]));
+    $("#rotationDetailBody").innerHTML='<div class="tw scroll-y"><table>'+rotationTotalsHeader(levelLabel(nextLevel),context.basis,true)+'<tbody>'+rotationRowsTable(rows,nextLevel,context.basis)+"</tbody></table></div>";
     renderRotationSizes(context);
   }else{
     renderRotationStocks(sector,context,request);
@@ -1653,7 +1649,7 @@ function renderSectorRotation(){
   const market=st.rotationMarket==="KS"?"코스피":"코스닥";
   const dates=period&&period.from!==st.D.date?`${period.from}~${st.D.date}`:st.D.date;
   const label=st.rotationPeriod==="1"?"당일":`${st.rotationPeriod}거래일 누적`;
-  const description=`${market} · ${level==="major"?"대분류":"중분류"} · ${dates} · ${label} · ${rotationInvestors[investor]} · ${title}`;
+  const description=`${market} · ${levelLabel(level)} · ${dates} · ${label} · ${rotationInvestors[investor]} · ${title}`;
   $("#rotationHint").textContent=basis==="actual"
     ?"연결선은 실제 수급을 비례 배분한 추정치이며, 두 방향 합계의 차액은 회색으로 표시합니다."
     :"시장 대비 차이는 실제 순매수대금에서 시장 배분액을 뺀 값입니다. 연결선은 비례 배분한 추정치입니다.";
@@ -1664,9 +1660,9 @@ function renderSectorRotation(){
     chart.innerHTML='<p class="empty">선택한 시장·투자자·기간의 수급 자료가 충분하지 않습니다.</p>';
     return;
   }
-  const rows=level==="major"?groupedRotation(middle):middle;
+  const rows=level==="middle"?middle:groupedRotation(middle,level);
   $("#rotationTable").innerHTML=`<caption class="sub">${market} ${label} ${rotationInvestors[investor]} 순매수대금 (억원)</caption>`+
-    rotationTotalsHeader(level==="major"?"대분류":"중분류",basis,true)+'<tbody>'+
+    rotationTotalsHeader(levelLabel(level),basis,true)+'<tbody>'+
     rotationRowsTable(rows.slice().sort((a,b)=>b[basis]-a[basis]),level,basis)+"</tbody>";
   const side=(sign,label,key)=>{
     const all=rows.filter(r=>sign*r[basis]>0).sort((a,b)=>sign*(b[basis]-a[basis]));
@@ -1789,7 +1785,7 @@ function renderSectors(){
   $("#secChartReset").disabled=!S.length;
   if(sectorChartMembers.open)sectorChartMembers.close();
   closeSectorCard();
-  if(!S.length){$("#secCards").innerHTML='<div class="empty">섹터 매핑이 없습니다. collector/build_sectors.py 를 실행하세요.</div>';$("#secTbl").innerHTML="";$("#secCharts").innerHTML="";return}
+  if(!S.length){$("#secCards").innerHTML='<div class="empty">산업분류 등록부가 없습니다.</div>';$("#secTbl").innerHTML="";$("#secCharts").innerHTML="";return}
   sectorCards.innerHTML=S.slice(0,8).map((s,i)=>`<button type="button" class="panel card-s sector-card" data-index="${i}" aria-controls="sectorCardDetail" aria-expanded="false">
     <span class="sub">${s.rank}위 · ${s.mk==="KOSPI"?"코스피":"코스닥"} 대비</span><strong class="sector-name">${esc(s.sector)}</strong>
     <span class="chips"><span class="chip ${patCls(s.pattern)}">${s.pattern}</span><span class="chip ${badgeCls(s.badge)}">${s.badge}</span></span>
@@ -1955,7 +1951,7 @@ function renderSim(){
   if(!rows.length){empty("선택한 조건을 충족한 종목이 없습니다.");return}
   $("#simMeta").textContent+=` · ${fN(rows.length)}종목`;
   table.innerHTML=`<thead><tr><th class="l">종목</th><th class="l">섹터</th>${INV.map(k=>`<th>${k} 순위</th><th>${k} 강도</th>`).join("")}<th>충족 기관 합산강도</th></tr></thead><tbody>`+
-    rows.map(r=>`<tr><td class="l"><div class="nm">${stockLink(r.n,r.t)}</div><span class="code">${r.t}</span>${includeTwo?`<div class="sub">${r.matched.length}기관 · ${r.matched.map(leg=>leg.name).join("·")}</div>`:""}</td><td class="l">${secSelect(r.t,r.n,r.sec)}</td>
+    rows.map(r=>`<tr><td class="l"><div class="nm">${stockLink(r.n,r.t)}</div><span class="code">${r.t}</span>${includeTwo?`<div class="sub">${r.matched.length}기관 · ${r.matched.map(leg=>leg.name).join("·")}</div>`:""}</td><td class="l">${esc(r.sec||"미분류")}</td>
     ${r.legs.map(leg=>`<td><b>${leg.rank==null?"–":leg.rank+"위"}</b></td><td><div class="stack"><span class="${cls(leg.amt)}">${fP(leg.s,2,false)}</span><span class="sub">${fN(leg.amt,1)}백만원</span></div></td>`).join("")}
     <td class="sum"><div class="stack"><b class="up">${fP(r.s,2,false)}</b><span class="sub">${fN(r.amt,1)}백만원</span></div></td></tr>`).join("")+"</tbody>";
 }
@@ -2079,8 +2075,7 @@ function renderSecTop(side,lists){
   $("#secTopHistoryDate").textContent=`과거 거래일 ${st.D.date} 보기 중 `;
   $("#secTopLatest").textContent=`최신 거래일 ${latest} 보기`;
   $("#secTopTitle").textContent=`${direction} 섹터 TOP 5`;
-  $("#secTopMeta").textContent=`${secTopDateLabel()} · 사모·연기금·투신 각각의 ${direction} 강도 상위 40 종목만 집계 · 미지정 종목 제외`
-    +(Object.keys(overrides).some(key=>!key.startsWith("_n_"))?" · 직접 지정 적용":"");
+  $("#secTopMeta").textContent=`${secTopDateLabel()} · 사모·연기금·투신 각각의 ${direction} 강도 상위 40 종목만 집계 · 미지정 종목 제외`;
   closeSecTopDetail();
   secTopPicks=[];
   const groups=[["3기관 상위 40 합산",INV],...INV.map(investor=>[investor,[investor]])];

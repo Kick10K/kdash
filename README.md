@@ -8,9 +8,10 @@ collector/      수집·계산 (Python)
   run.py          실행기
   fetch_krx.py    KRX(pykrx) · 금융투자협회 · 환율 수집
   analyze.py      강도·동시수급·연속수급·매집추적·섹터진단 계산
-  build_sectors.py 네이버 테마 → 종목-섹터 자동 매핑
+  build_industry_classification.py KIND 주요제품·WICS 업종 → 단일 주력 산업 등록부
+  apply_industry_review.py 기업별 관리대장의 수정 업종코드 반영
   config.py       모든 기준값 (여기서 숫자 조정)
-sectors/        섹터 매핑 (sector_rules.csv, sectors_auto.csv, sectors_manual.csv)
+sectors/        산업분류 등록부 및 계층 (industry_classification.csv, industry_taxonomy.csv)
 data/raw/       날짜별 원천 데이터 (자동 누적)
 docs/           대시보드 (index.html + data/*.js)
 ```
@@ -46,7 +47,7 @@ bash run_daily.sh --us-only         # 미국 ETF MMT만 갱신
 bash run_daily.sh --backfill 70     # 과거 70영업일 수집
 bash run_daily.sh --rebuild         # 저장된 원천 데이터로 다시 계산
 bash run_daily.sh --sample --no-notify  # 가상 데이터로 화면 시험
-.venv/bin/python collector/build_sectors.py  # 섹터 매핑 생성
+.venv/bin/python collector/industry_registry.py  # 등록부 기반 분류 계층 갱신
 bash publish_setup.sh              # GitHub 저장소 연결 + 첫 업로드
 bash register_task.sh              # 평일 18:40 자동 실행 등록
 bash unregister_task.sh            # 자동 실행 등록 해제
@@ -70,8 +71,7 @@ Mac 자동 실행은 `launchd`를 사용하며 **Mac 시스템 시간대 기준 
 
 1. `bash setup_mac.sh`로 필요한 패키지를 설치합니다.
 2. **KRX 계정 만들기**: data.krx.co.kr 무료 회원가입. pykrx 최신 버전은 KRX 로그인이 필요한 데이터에 `KRX_ID`, `KRX_PW` 환경변수를 씁니다.
-3. 섹터 매핑 만들기: `.venv/bin/python collector/build_sectors.py`
-   (네이버 증권 테마를 읽어 `sectors/sectors_auto.csv` 생성. 월 1회 정도 다시 실행)
+3. 저장된 산업분류 등록부를 사용합니다. 신규 종목과 분류 변경은 기업별 산업분류 관리대장에서 검토합니다.
 4. 과거 데이터 채우기 (추적·섹터 계산에 최소 40거래일 필요):
    ```
    bash run_daily.sh --backfill 70
@@ -119,11 +119,26 @@ Public 저장소라 주소를 아는 사람은 볼 수 있습니다. 올라가�
 
 섹터 패턴은 상대강도(RS)·시장폭(breadth)·20일선 추세를 함께 봅니다.
 
-## 4. 섹터 직접 지정
+## 4. 기업별 산업분류 관리
 
-대시보드의 섹터 드롭다운에서 바꾸면 브라우저에 저장되고, 한국-섹터의 기관 수급 아래 "직접 지정 섹터 내보내기"에서
-CSV 내용을 복사해 `sectors/sectors_manual.csv`에 붙이면 다음 계산부터 반영됩니다.
-`sectors/sector_rules.csv`에서 대시보드 섹터명과 네이버 테마 키워드의 연결을 편집할 수 있습니다.
+한국 주식은 KRICS 공개 산업분류 구조를 사용해 세분화한 KDASH 주력 업종에 종목당 하나만 배정합니다.
+별도 관리대장에는 KIND 업종·주요제품, WICS 업종, 현재 분류, 수정 업종코드 및 검토 상태를 저장합니다.
+기존 테마 자동매핑 파일은 참고용이며 계산에는 사용하지 않습니다.
+
+Google Sheets 관리대장에서 기업별 분류의 수정 업종코드와 검토 메모를 입력하고 CSV로 내보낸 후:
+
+```sh
+python collector/apply_industry_review.py export.csv --check
+python collector/apply_industry_review.py export.csv
+python collector/run.py --rebuild --no-notify
+python collector/backfill_sector_ranks.py --start 2015-01-02 --end 2022-12-16 --cache-only --extended-archive
+python collector/backfill_sector_ranks.py --start 2022-12-19 --end 2026-06-23 --cache-only
+```
+
+전체 과거 시세 캐시는 `work/krics/full-prices`에 저장합니다. 공개 연도별 marcap parquet를
+`work/krics/marcap`에 확보한 뒤 `collector/import_industry_prices.py`로 기존 거래소/캐시 자료와 대조하여
+전체 코스피·코스닥 일별 시세를 복원합니다. 분류 변경 시 장기간 이력도 같은 분류로 재계산합니다.
+과거 순위는 현재 분류와 현재 분류 대상 종목을 소급 적용한 값으로, 당시 상장폐지 기업과 업종의 완전한 스냅샷은 아닙니다.
 
 ## 5. 증시자금이 안 나올 때
 

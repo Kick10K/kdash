@@ -12,11 +12,12 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, e
     4: {index: 8, base: "m3", name: "3개월 누적 수익률"},
     6: {index: 10, base: "m2", name: "2개월 누적 수익률"},
   };
-  const selections = {middle: new Map(), major: new Map()};
+  const selections = {middle: new Map(), major: new Map(), industry: new Map()};
   let level = "middle", selected = selections.middle;
   let history, downloaded, source, asOf, provisional, inspected, columns = [], displayed = false;
   let monthEnds = new Set(), leadershipMonths = [];
   let momentumColumns = [], momentumCandidates = [];
+  let renderedRevision;
   let pinnedPoint, hoverPoint, highlightedPoint, rankChart;
   const initializedLevels = new Set();
   const memberFiles = new Map();
@@ -92,7 +93,7 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, e
   }
 
   get("MembersOpen").addEventListener("click", showMembers);
-  const levelRows = snapshot => (level === "major" ? snapshot[3] : snapshot[2]) || [];
+  const levelRows = snapshot => (level === "major" ? snapshot[3] : level === "industry" ? snapshot[6] : snapshot[2]) || [];
 
   function periodKey(day, interval) {
     if (interval === "day") return day;
@@ -517,6 +518,21 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, e
   function render() {
     if (!history || !asOf) return;
     const interval = get("Interval").value, mode = Number(get("Mode").value);
+    const industryButton = get("Level").querySelector('[data-level="industry"]');
+    if (industryButton) {
+      const cutoff = get("Date").value || asOf;
+      const snapshot = Object.entries(history).findLast(([day]) => day <= cutoff)?.[1];
+      industryButton.disabled = !snapshot?.[6]?.length;
+      if (industryButton.disabled && level === "industry") {
+        level = "middle";
+        selected = selections.middle;
+        for (const button of get("Level").children) {
+          const active = button.dataset.level === level;
+          button.classList.toggle("on",active);
+          button.setAttribute("aria-pressed",String(active));
+        }
+      }
+    }
     const dateInput = get("Date");
     const period = periods[mode];
     const sortIndex = period?.index ?? (mode === 0 ? 1 : mode === 1 ? 4 : 6);
@@ -535,7 +551,24 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, e
     }
     const cutoff = dateInput.value || asOf;
     const byPeriod = new Map();
-    const available = series.filter(([day]) => day <= cutoff);
+    let available = series.filter(([day]) => day <= cutoff);
+    // A changed industry universe changes the denominator and sector identity.
+    // Keep the older rank archive accessible by date but never join its paths
+    // to rankings calculated with a different classification.
+    const revisionAtCutoff = !etfHoldings && source === "data/"
+      ? Object.entries(history).findLast(([day]) => day <= cutoff)?.[1]?.[1]
+      : undefined;
+    const currentRevision = !etfHoldings && source === "data/"
+      ? Object.values(history).at(-1)?.[1] : undefined;
+    if (revisionAtCutoff) {
+      available = available.filter(([, snapshot]) => snapshot[1] === revisionAtCutoff);
+      if (renderedRevision !== revisionAtCutoff) {
+        for (const map of Object.values(selections)) map.clear();
+        initializedLevels.clear();
+        inspected = pinnedPoint = undefined;
+        renderedRevision = revisionAtCutoff;
+      }
+    }
     if (get("MomentumWeeks")) {
       const byWeek = new Map();
       for (const [day, snapshot] of available) byWeek.set(periodKey(day, "week"), [day, snapshot]);
@@ -550,14 +583,20 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, e
     leadershipMonths = interval === "month" && period
       ? columns.filter(column => monthEnds.has(column.day)).slice(-3) : [];
     const first = columns[0], latest = columns.at(-1);
+    const previousClassification = revisionAtCutoff && revisionAtCutoff !== currentRevision;
     get("Content").hidden = !latest;
     const mixed = new Set(included.map(([, snapshot]) => snapshot[1])).size > 1;
+    const classificationNote = revisionAtCutoff ? (previousClassification ? " · 이전 산업분류 (현재와 직접 비교 불가)" : " · KDASH 신규 산업분류") : "";
     get("Meta").textContent = latest
-      ? first.day + " ~ " + latest.day + " · " + columns.length + "개 시점 · " + latest.ranked.length + "개 " + (level === "major" ? "대분류" : "중분류") + " · 기준일 " + cutoff +
+      ? first.day + " ~ " + latest.day + " · " + columns.length + "개 시점 · " + latest.ranked.length + "개 " + (level === "major" ? "대분류" : level === "industry" || etfHoldings ? "중분류" : "소분류") + " · 기준일 " + cutoff +
         (latest.weekNote ? " · " + latest.weekNote : "") +
-        (etfHoldings ? " ET · 대표 ETF 종가 기준" : source === "sample/" ? " · 샘플" : " · 기초 시총 가중") + (mixed ? " · 표시 구간에 분류 변경 포함" : "")
-      : cutoff + "까지 순위 계산에 필요한 저장 거래일이 부족합니다.";
+        (etfHoldings ? " ET · 대표 ETF 종가 기준" : source === "sample/" ? " · 샘플" : " · 기초 시총 가중") + classificationNote + (mixed ? " · 표시 구간에 분류 변경 포함" : "")
+      : cutoff + "까지 순위 계산에 필요한 저장 거래일이 부족합니다." + classificationNote;
     if (!latest) return;
+    if (revisionAtCutoff) {
+      const names = [...new Set(available.flatMap(([, snapshot]) => levelRows(snapshot).map(row => row[0])))];
+      get("Add").replaceChildren(new Option("섹터 경로 추가", ""), ...names.sort((a,b)=>a.localeCompare(b,"ko")).map(name=>new Option(name,name)));
+    }
     const summary = moves();
     if (!initializedLevels.has(level)) {
       if (defaultToTopFive) {

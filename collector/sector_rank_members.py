@@ -11,13 +11,13 @@ from sector_rank_history import write_history_file
 
 
 class RankMemberInputs:
-    def __init__(self, ranks, names, middle, major):
+    def __init__(self, ranks, names, middle, major, industries=None):
         self.ranks = ranks
         tickers = sorted({ticker for members in middle.values() for ticker in members})
         self.panel_indices = ranks.tickers.get_indexer(tickers)
         lookup = {ticker: index for index, ticker in enumerate(tickers)}
         display_names = {}
-        for path in (C.SECTORS_AUTO, C.SECTORS_MANUAL):
+        for path in (C.INDUSTRY_CLASSIFICATION,):
             if path.exists():
                 with path.open(encoding="utf-8") as file:
                     for row in csv.DictReader(file):
@@ -30,7 +30,7 @@ class RankMemberInputs:
             "stocks": [[ticker, display_names.get(ticker, ticker)] for ticker in tickers],
             "groups": {
                 level: {name: sorted(lookup[ticker] for ticker in members) for name, members in group.items()}
-                for level, group in (("middle", middle), ("major", major))
+                for level, group in (("middle", middle), ("major", major), ("industry", industries or {}))
             },
         }
         self.cache = {}

@@ -20,7 +20,7 @@ import pandas as pd
 import config as C
 from sector_rotation import WINDOWS, rotation_stock_snapshot, rotation_windows, sector_rotation
 from sector_audit import summarize_raw_day, check_sector_flows
-from sector_rank_history import major_sector_members
+from sector_rank_history import major_sector_members, industry_sector_members
 from sector_rank_members import RankMemberInputs
 from sector_weighted_ranks import WeightedSectorRanks
 
@@ -80,41 +80,32 @@ def r2(x, n=2):
 
 # ------------------------------------------------------------------ 섹터 매핑
 def sector_revision():
-    files = (C.SECTORS_AUTO, C.SECTORS_MANUAL)
-    return sha256(b"\0".join(path.read_bytes() if path.exists() else b"" for path in files)).hexdigest()
+    files = (C.INDUSTRY_CLASSIFICATION, C.INDUSTRY_TAXONOMY, C.ROOT / "docs" / "sector-groups.js")
+    return sha256(b"\0".join(path.read_bytes() for path in files)).hexdigest()
 
 
 def load_sector_map(names: dict) -> tuple[dict, dict, dict]:
-    """returns (primary: ticker->sector, members: sector->[tickers], tag: ticker->tag)"""
-    members = defaultdict(set)
-    primary, tag = {}, {}
-    candidates, industry_candidates = defaultdict(set), defaultdict(set)
-    if C.SECTORS_AUTO.exists():
-        with open(C.SECTORS_AUTO, encoding="utf-8") as f:
-            for r in csv.DictReader(f):
-                t = r["ticker"].zfill(6)
-                sector = r["sector"]
-                members[sector].add(t)
-                candidates[t].add(sector)
-                if r["theme"].startswith("업종:"):
-                    industry_candidates[t].add(sector)
-        for t, sectors in candidates.items():
-            preferred = industry_candidates.get(t) or sectors
-            if len(preferred) == 1:
-                primary[t] = next(iter(preferred))
-    if C.SECTORS_MANUAL.exists():
-        with open(C.SECTORS_MANUAL, encoding="utf-8") as f:
-            for r in csv.DictReader(f):
-                t = r["ticker"].strip().zfill(6)
-                s = r["sector"].strip()
-                if t in tag:
-                    raise ValueError(f"수동 섹터 분류 종목 중복: {t}")
-                for mem in members.values():
-                    mem.discard(t)
-                members[s].add(t)
-                primary[t] = s
-                tag[t] = (r.get("tag") or "직접").strip()
-    return primary, {s: sorted(v) for s, v in members.items()}, tag
+    """One primary industry per stock. All Korean analytics use this registry."""
+    with C.INDUSTRY_TAXONOMY.open(encoding="utf-8") as handle:
+        taxonomy = {row["code"]: row for row in csv.DictReader(handle)}
+    members = defaultdict(list)
+    primary, tags, seen = {}, {}, set()
+    with C.INDUSTRY_CLASSIFICATION.open(encoding="utf-8") as handle:
+        for row in csv.DictReader(handle):
+            ticker = row["ticker"].strip().zfill(6)
+            if ticker in seen:
+                raise ValueError(f"산업분류 종목 중복: {ticker}")
+            seen.add(ticker)
+            code = row["code"].strip()
+            if not code:
+                continue
+            if code not in taxonomy or taxonomy[code]["leaf"] != row["sector"]:
+                raise ValueError(f"산업분류 코드 불일치: {ticker} {code}")
+            sector = taxonomy[code]["leaf"]
+            primary[ticker] = sector
+            members[sector].append(ticker)
+            tags[ticker] = row.get("theme", "").strip()
+    return primary, {sector: sorted(tickers) for sector, tickers in members.items()}, tags
 
 
 # ------------------------------------------------------------------ 수급 상위
@@ -498,6 +489,7 @@ def build_many(targets, *, audit=True):
     targets = [t for t in targets if t in P.dates]
     primary, members_all, tag = load_sector_map(P.name)
     major_members = major_sector_members(members_all, C.ROOT / "docs" / "sector-groups.js")
+    industry_members = industry_sector_members(members_all, C.INDUSTRY_TAXONOMY)
     daily_rotation = {d["date"]: sector_rotation(d, primary) for d in days}
     audit_days, audit_stocks = {}, {}
     if audit:
@@ -505,8 +497,8 @@ def build_many(targets, *, audit=True):
             audit_days[day["date"]], audit_stocks[day["date"]] = summarize_raw_day(day, primary)
     revision = sector_revision()
     top_cache = {}
-    weighted_ranks = WeightedSectorRanks(P, members_all, major_members)
-    rank_members = RankMemberInputs(weighted_ranks, P.name, members_all, major_members)
+    weighted_ranks = WeightedSectorRanks(P, members_all, major_members, industry_members)
+    rank_members = RankMemberInputs(weighted_ranks, P.name, members_all, major_members, industry_members)
     for t in targets:
         P.cap_last = P.cap.loc[t].dropna()
         upto = P.dates.index(t) + 1

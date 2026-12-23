@@ -150,7 +150,7 @@ def read_json(path):
 
 def publish(start, end, members, cache, *, extended=False):
     from analyze import Panel, raw_dates, sector_revision
-    from sector_rank_history import PREFIX, major_sector_members, write_history_file
+    from sector_rank_history import PREFIX, major_sector_members, industry_sector_members, write_history_file
     from sector_weighted_ranks import WeightedSectorRanks
     from sector_rank_members import RankMemberInputs, write_rank_members
 
@@ -174,13 +174,14 @@ def publish(start, end, members, cache, *, extended=False):
     panel = Panel(days)
     revision = sector_revision()
     major_members = major_sector_members(members, C.ROOT / "docs" / "sector-groups.js")
+    industry_members = industry_sector_members(members, C.INDUSTRY_TAXONOMY)
     live_file = C.OUT_DIR / "sector-ranks.js"
     archive_file = C.OUT_DIR / ("sector-ranks-extended.js" if extended else "sector-ranks-archive.js")
     archive_prefix = "window.KD_SECTOR_RANK_EXTENDED=" if extended else "window.KD_SECTOR_RANK_ARCHIVE="
     current = json.loads(live_file.read_text().removeprefix(PREFIX).removesuffix(";"))
     history = (json.loads(archive_file.read_text().removeprefix(archive_prefix).removesuffix(";"))
                if archive_file.exists() else {})
-    ranks = WeightedSectorRanks(panel, members, major_members)
+    ranks = WeightedSectorRanks(panel, members, major_members, industry_members)
     # A backfill that ends before the latest snapshot still shares its catalog
     # with the live view, so use current stock names where they are available.
     latest_raw = max(raw_dates(), default="")
@@ -188,7 +189,7 @@ def publish(start, end, members, cache, *, extended=False):
     if latest_raw > end.isoformat():
         snapshot = read_json(C.RAW_DIR / f"{latest_raw}.json.gz")
         names.update({ticker: stock["n"] for ticker, stock in snapshot["stocks"].items() if ticker in tickers})
-    rank_members = RankMemberInputs(ranks, names, members, major_members)
+    rank_members = RankMemberInputs(ranks, names, members, major_members, industry_members)
     required_dates = set()
     published_dates = {path.stem for path in C.OUT_DIR.glob("????-??-??.js")}
     for i, data in enumerate(days):
@@ -222,13 +223,14 @@ def main():
     parser.add_argument("--start", type=dt.date.fromisoformat, help="순위를 복원할 첫 거래일")
     parser.add_argument("--end", type=dt.date.fromisoformat, required=True)
     parser.add_argument("--cache-only", action="store_true")
+    parser.add_argument("--cache-dir", type=Path, default=C.ROOT / "work" / "krics" / "full-prices")
     parser.add_argument("--marcap-dir", type=Path, help="FinanceData parquet files (requires pyarrow)")
     parser.add_argument("--collect-only", action="store_true")
     parser.add_argument("--extended-archive", action="store_true", help="별도 과거 순위 파일을 갱신")
     args = parser.parse_args()
     from analyze import load_sector_map
 
-    cache = C.ROOT / "work" / "kr-sector-rank-prices"
+    cache = args.cache_dir
     cache.mkdir(parents=True, exist_ok=True)
     _, members, _ = load_sector_map({})
     tickers = set().union(*members.values())
@@ -240,6 +242,10 @@ def main():
     elif not args.cache_only:
         collect(start, args.end, tickers, cache)
     if not args.collect_only:
+        indices = read_json(cache / "indices.json.gz")
+        missing = [day for day in indices["KOSPI"] if day <= args.end.isoformat() and not (C.RAW_DIR / f"{day}.json.gz").exists() and not (cache / f"{day}.json.gz").exists()]
+        if missing:
+            raise ValueError(f"전체 종목 가격 캐시 미수집 {len(missing)}거래일 ({min(missing)}부터)")
         publish(start, args.end, members, cache, extended=args.extended_archive)
 
 

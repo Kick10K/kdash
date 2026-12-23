@@ -1,6 +1,7 @@
 """Publish the compact rank history used by the Korean dashboard."""
 
 import argparse
+import csv
 import json
 from pathlib import Path
 
@@ -15,6 +16,15 @@ def major_sector_members(members, groups_file):
     for sector, tickers in members.items():
         major.setdefault(parents.get(sector, "기타 업종"), set()).update(tickers)
     return {parent: sorted(tickers) for parent, tickers in major.items()}
+
+
+def industry_sector_members(members, taxonomy_file):
+    with taxonomy_file.open(encoding="utf-8") as handle:
+        parents = {row["leaf"]: row["industry"] for row in csv.DictReader(handle)}
+    industries = {}
+    for sector, tickers in members.items():
+        industries.setdefault(parents[sector], set()).update(tickers)
+    return {name: sorted(tickers) for name, tickers in industries.items()}
 
 
 def compact_ranks(rows):
