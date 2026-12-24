@@ -36,9 +36,9 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, e
     return memberFiles.get(file);
   }
 
-  async function showMembers() {
-    if (!memberSelection) return;
-    const {column, name, mode, group, ticker} = memberSelection;
+  async function showMembers(selection = memberSelection) {
+    if (!selection) return;
+    const {column, name, mode, group, ticker} = selection;
     const {base, day, revision} = column;
     const request = memberRequest = {};
     const meta = get("MembersMeta"), body = get("MembersBody");
@@ -92,7 +92,7 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, e
     }
   }
 
-  get("MembersOpen").addEventListener("click", showMembers);
+  get("MembersOpen").addEventListener("click", () => showMembers());
   const levelRows = snapshot => (level === "major" ? snapshot[3] : level === "industry" ? snapshot[6] : snapshot[2]) || [];
 
   function periodKey(day, interval) {
@@ -207,12 +207,11 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, e
       ? latest.day + " 기준 · " + (periods[get("Mode").value]?.name || get("Mode").selectedOptions[0].textContent) + " · " + momentumCandidates.length + "개 섹터 추적"
       : "주간 순위 자료 부족";
     get("MomentumRows").innerHTML = momentumCandidates.length ? momentumCandidates.map(row => {
-      const active = inspected?.name === row.name && inspected.day === latest.day;
       const canOpen = source === "data/" && latest.base && /^[a-f0-9]{64}$/.test(latest.revision);
       return '<tr><td><button type="button" data-sector="' + esc(row.name) + '"' + colorStyle(row.name) + '>' +
       esc(row.name) + '</button> <button type="button" class="rank-momentum-members" data-momentum-members="' +
       esc(row.name) + '" aria-haspopup="dialog" aria-controls="sectorRanksMembersDialog"' +
-      (active && canOpen ? '' : ' disabled') + '>구성 종목</button></td><td>' + dateLabel(row.startDay) + '</td><td>' +
+      (canOpen ? '' : ' disabled') + '>구성 종목</button></td><td>' + dateLabel(row.startDay) + '</td><td>' +
       row.ranks.join(" → ") + '위</td><td><strong>+' + row.gain + '계단</strong></td><td>' +
       row.up + '/' + (row.ranks.length - 1) + '주</td><td><strong>' + row.rank + '위</strong></td></tr>';
     }).join("") : '<tr><td colspan="6" class="sub">' +
@@ -293,10 +292,6 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, e
       ? {column, name: row.name, mode, group: level, ticker: row.ticker} : undefined;
     detailRow.hidden = !row;
     membersOpen.hidden = !memberSelection;
-    for (const button of get("MomentumRows")?.querySelectorAll("button[data-momentum-members]") || []) {
-      button.disabled = !memberSelection || memberSelection.name !== button.dataset.momentumMembers ||
-        memberSelection.column.day !== momentumColumns.at(-1)?.day;
-    }
     if (!row) {
       target.textContent = "";
       return;
@@ -631,7 +626,11 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, e
   root.addEventListener("click", event => {
     const momentumMembers = event.target.closest("button[data-momentum-members]");
     if (momentumMembers) {
-      if (memberSelection?.name === momentumMembers.dataset.momentumMembers) showMembers();
+      const column = momentumColumns.at(-1);
+      const row = column?.lookup.get(momentumMembers.dataset.momentumMembers);
+      if (row && !momentumMembers.disabled) {
+        showMembers({column, name: row.name, mode: Number(get("Mode").value), group: level, ticker: row.ticker});
+      }
       return;
     }
     const dateButton = event.target.closest("button[data-rank-day]");
