@@ -75,3 +75,6 @@
 .rank-momentum td button{padding:4px 8px;border-radius:4px;background:transparent;cursor:pointer;border:1px solid var(--line);font-weight:700}
 .rank-momentum td button:hover{border-color:var(--accent)}
 .rank-momentum td:nth-child(3){font-variant-numeric:tabular-nums;color:var(--muted)}
+
+.rank-momentum td .rank-momentum-members{margin-left:4px;font-weight:500;color:var(--accent)}
+.rank-momentum td .rank-momentum-members:disabled{opacity:.4;cursor:default;border-color:var(--line);color:var(--muted)}

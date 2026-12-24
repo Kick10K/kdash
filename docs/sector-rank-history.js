@@ -206,12 +206,16 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, e
     get("MomentumMeta").textContent = latest
       ? latest.day + " 기준 · " + (periods[get("Mode").value]?.name || get("Mode").selectedOptions[0].textContent) + " · " + momentumCandidates.length + "개 섹터 추적"
       : "주간 순위 자료 부족";
-    get("MomentumRows").innerHTML = momentumCandidates.length ? momentumCandidates.map(row =>
-      '<tr><td><button type="button" data-sector="' + esc(row.name) + '"' + colorStyle(row.name) + '>' +
-      esc(row.name) + '</button></td><td>' + dateLabel(row.startDay) + '</td><td>' +
+    get("MomentumRows").innerHTML = momentumCandidates.length ? momentumCandidates.map(row => {
+      const active = inspected?.name === row.name && inspected.day === latest.day;
+      const canOpen = source === "data/" && latest.base && /^[a-f0-9]{64}$/.test(latest.revision);
+      return '<tr><td><button type="button" data-sector="' + esc(row.name) + '"' + colorStyle(row.name) + '>' +
+      esc(row.name) + '</button> <button type="button" class="rank-momentum-members" data-momentum-members="' +
+      esc(row.name) + '" aria-haspopup="dialog" aria-controls="sectorRanksMembersDialog"' +
+      (active && canOpen ? '' : ' disabled') + '>구성 종목</button></td><td>' + dateLabel(row.startDay) + '</td><td>' +
       row.ranks.join(" → ") + '위</td><td><strong>+' + row.gain + '계단</strong></td><td>' +
-      row.up + '/' + (row.ranks.length - 1) + '주</td><td><strong>' + row.rank + '위</strong></td></tr>'
-    ).join("") : '<tr><td colspan="6" class="sub">' +
+      row.up + '/' + (row.ranks.length - 1) + '주</td><td><strong>' + row.rank + '위</strong></td></tr>';
+    }).join("") : '<tr><td colspan="6" class="sub">' +
       (windows.length ? "조건에 해당하는 섹터 없음" : "같은 분류 기준의 연속 주간 자료 부족") + '</td></tr>';
     get("MomentumChart").disabled = !momentumCandidates.length;
   }
@@ -289,6 +293,10 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, e
       ? {column, name: row.name, mode, group: level, ticker: row.ticker} : undefined;
     detailRow.hidden = !row;
     membersOpen.hidden = !memberSelection;
+    for (const button of get("MomentumRows")?.querySelectorAll("button[data-momentum-members]") || []) {
+      button.disabled = !memberSelection || memberSelection.name !== button.dataset.momentumMembers ||
+        memberSelection.column.day !== momentumColumns.at(-1)?.day;
+    }
     if (!row) {
       target.textContent = "";
       return;
@@ -621,6 +629,11 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, e
   }
 
   root.addEventListener("click", event => {
+    const momentumMembers = event.target.closest("button[data-momentum-members]");
+    if (momentumMembers) {
+      if (memberSelection?.name === momentumMembers.dataset.momentumMembers) showMembers();
+      return;
+    }
     const dateButton = event.target.closest("button[data-rank-day]");
     if (dateButton) {
       pinnedPoint = {day: dateButton.dataset.rankDay};
