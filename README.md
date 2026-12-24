@@ -6,7 +6,7 @@ PC와 모바일에서 볼 수 있고, 상단에서 날짜를 고르면 모든 �
 ```
 collector/      수집·계산 (Python)
   run.py          실행기
-  fetch_krx.py    KRX(pykrx) · 금융투자협회 · 환율 수집
+  fetch_krx.py    금융위원회 주식시세 · KRX 수급·지수 · 금융투자협회 · 환율 수집
   analyze.py      강도·동시수급·연속수급·매집추적·섹터진단 계산
   build_industry_classification.py KIND 주요제품·WICS 업종 → 단일 주력 산업 등록부
   apply_industry_review.py 기업별 관리대장의 수정 업종코드 반영
@@ -118,6 +118,12 @@ Public 저장소라 주소를 아는 사람은 볼 수 있습니다. 올라가�
 | 시장 위험도 | 반대매매 비중·급증, 미수금·신용 급증, 예탁금 이탈을 점수화 |
 
 섹터 패턴은 상대강도(RS)·시장폭(breadth)·20일선 추세를 함께 봅니다.
+
+### 금융위원회 주식시세 V3
+
+개인 설정 파일 settings.sh의 DATA_GO_KR_SERVICE_KEY에 공공데이터포털 일반 인증키(Decoding)를 설정합니다.
+`bash run_daily.sh --prices-only`는 한국시간 오후 1시 이후 공개되는 직전 거래일의 시세를 work/stock-prices에 저장합니다.
+`--date YYYY-MM-DD`로 날짜를 지정할 수 있습니다. 전체 갱신에는 별도의 투자자별 순매수대금과 지수가 필요합니다.
 
 ## 4. 기업별 산업분류 관리
 

@@ -61,48 +61,12 @@ def fetch_day(date: str) -> dict | None:
     from pykrx import stock
 
     d = _ymd(date)
-    frames = []
-    for mkt, tag in MARKETS:
-        o = stock.get_market_ohlcv(d, market=mkt)
-        _sleep()
-        if o is None or o.empty:
-            continue
-        if "시가총액" not in o.columns:  # 구버전 pykrx 는 시총을 따로 받아야 함
-            c = stock.get_market_cap(d, market=mkt)
-            _sleep()
-            o = o.join(c[["시가총액"]], how="left")
-        if "등락률" not in o.columns:
-            o["등락률"] = 0.0
-        o["m"] = tag
-        frames.append(o)
-    if not frames:
-        return None
-    px = pd.concat(frames)
-    if px["거래대금"].sum() == 0:
-        return None  # 휴장일
-    if len(frames) != len(MARKETS) or px.groupby("m")["거래대금"].sum().le(0).any():
-        raise ValueError(f"{date} 코스피·코스닥 시세가 모두 도착하지 않았습니다.")
+    from stock_prices import fetch_prices
 
-    px = px[~px.index.duplicated()]
-    names = {}
-    for t in px.index:
-        try:
-            names[t] = stock.get_market_ticker_name(t)
-        except Exception:
-            names[t] = t
-    stocks = {}
-    for t, r in px.iterrows():
-        if not r["시가총액"] or pd.isna(r["시가총액"]) or r["종가"] <= 0:
-            continue
-        stocks[t] = {
-            "n": names[t] if isinstance(names[t], str) else t,
-            "m": r["m"],
-            "c": float(r["종가"]),
-            "o": float(r["시가"]) if "시가" in r and r["시가"] else None,
-            "r": round(float(r["등락률"]), 2),
-            "cap": round(float(r["시가총액"]) / 1e8, 1),   # 억원
-            "tv": round(float(r["거래대금"]) / 1e6, 1),     # 백만원
-        }
+    stocks = fetch_prices(date)
+    if stocks is None:
+        return None
+    stocks = {ticker: row for ticker, row in stocks.items() if row["cap"] and row["c"] > 0}
 
     flows: dict[str, dict] = {}
     for inv in INVESTORS + [INST_TOTAL]:
@@ -140,7 +104,7 @@ def fetch_day(date: str) -> dict | None:
         }
     for tag, name in (("KS", "KOSPI"), ("KQ", "KOSDAQ")):
         if name in index:
-            index[name]["tv"] = round(float(px.loc[px["m"] == tag, "거래대금"].sum()) / 1e8, 0)  # 억원
+            index[name]["tv"] = round(sum(row["tv"] for row in stocks.values() if row["m"] == tag) / 100, 0)  # 억원
 
     return {"v": RAW_VERSION, "date": date, "stocks": stocks, "flows": flows, "index": index, "fx": fetch_fx(date)}
 

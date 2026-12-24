@@ -15,6 +15,7 @@ import argparse
 import datetime as dt
 import gzip
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -134,6 +135,7 @@ def repair_recent_trading_days(end: str) -> list[str]:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--date")
+    ap.add_argument("--prices-only", action="store_true", help="금융위원회 주식시세만 로컬에 저장")
     ap.add_argument("--backfill", type=int, default=0)
     ap.add_argument("--rebuild", action="store_true")
     ap.add_argument("--sample", action="store_true")
@@ -145,6 +147,15 @@ def main():
     ap.add_argument("--us-only", action="store_true", help="미국 업종 ETF MMT만 갱신")
     ap.add_argument("--no-notify", action="store_true", help="텔레그램 알림 끄기")
     a = ap.parse_args()
+
+    if a.prices_only:
+        from stock_prices import cache_prices, latest_available
+
+        try:
+            cache_prices(dt.date.fromisoformat(a.date).isoformat() if a.date else latest_available(today_kst()))
+        except ValueError as error:
+            sys.exit(str(error))
+        return
 
     if a.debug_funds:
         update_funds(today_kst().isoformat(), 10, debug=True)
@@ -176,6 +187,8 @@ def main():
             update_funds(today_kst().isoformat())
         dates = raw_dates()
     else:
+        if not os.environ.get("DATA_GO_KR_SERVICE_KEY", "").strip():
+            sys.exit("주식시세 조회에 DATA_GO_KR_SERVICE_KEY 설정이 필요합니다.")
         end = dt.date.fromisoformat(a.date) if a.date else today_kst()
         if not a.date and dt.datetime.now(KST).hour < 20:
             end -= dt.timedelta(days=1)  # KRX 시간외 포함 확정 수급은 20시 이후
