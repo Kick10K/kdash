@@ -281,6 +281,7 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
       <button class="ib" id="latest" aria-label="최신 데이터 불러오기">최신 데이터</button>
     </div>
     <nav class="tabs" id="tabs" aria-label="한국 섹터 화면 바로가기">
+      <button class="ib" id="stockFind" aria-keyshortcuts="Control+Shift+K">종목 검색 ⌃⇧K</button>
       <a href="#sectorRanks">순위 변화</a><a href="#sectorTurnover">거래대금</a><a href="#sectorRotation">섹터 간 이동</a>
       <a href="#sectorJointFlow">동반 순매수·순매도</a><a href="#sectorLeadership">주도섹터</a><a href="#etfTrends">업종 ETF</a>
       <a href="#sectorTrends">섹터 추세</a><a href="#sector">순위·패턴</a><a href="#flow">기관 수급</a>
@@ -288,6 +289,21 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
   </div>
 </header>
 
+<dialog id="stockFinder" class="panel" aria-label="종목 검색">
+  <div class="sh"><strong>종목 검색</strong><form method="dialog"><button class="ib">닫기</button></form></div>
+  <input class="ib" id="stockQuery" type="search" placeholder="종목명 또는 종목코드" aria-label="종목명 또는 종목코드" autofocus>
+  <div id="stockResults" role="status"></div>
+</dialog>
+<aside id="stockTrace" class="panel" hidden></aside>
+<style>
+#stockFinder{width:min(420px,92vw);color:var(--fg);background:var(--panel)}
+#stockFinder::backdrop{background:#0006}
+#stockQuery,#stockResults button{width:100%;padding:10px;text-align:left}
+#stockResults{max-height:48vh;overflow:auto;margin-top:8px}
+#stockTrace{position:fixed;bottom:10px;left:50%;transform:translateX(-50%);z-index:90;width:max-content;max-width:95vw;box-shadow:0 3px 18px #0003}
+#stockTrace button{margin:3px}
+.stock-match{background:#ffe27f!important;color:#392600!important;box-shadow:inset 0 0 0 2px #d79500;border-radius:4px}
+</style>
 <main class="wrap">
   <div id="banner" class="banner" hidden></div>
   <div id="provisionalNotice" class="banner" role="status" hidden>선택한 거래일의 수급은 잠정치입니다. 한국거래소의 시간외 거래 포함 최종 수급은 오후 8시 제공 예정입니다.</div>
@@ -904,6 +920,7 @@ async function go(d){
   }
   if(request!==dateRequest)return;
   if(st.src==="data/")$("#banner").hidden=true;
+  if(st.date!==d)clearStockTrace();
   st.date=d;st.D=window.KD[d];$("#date").value=d;
   const i=st.dates.indexOf(d);$("#prev").disabled=i<=0;$("#next").disabled=i>=st.dates.length-1;
   render();
@@ -1866,7 +1883,7 @@ function renderBubble(){
   $("#bubCls").innerHTML=Object.keys(BCLS).map(k=>`<button class="chip" data-k="${k}" style="cursor:pointer;${st.bubOff.has(k)?"opacity:.4;":""}background:color-mix(in srgb,var(${BCLS[k]}) 18%,var(--panel));color:var(${BCLS[k]})">${k} ${cnt[k]||0}</button>`).join("");
   const pts=B.points.filter(p=>!st.bubOff.has(p.cls));
   const labelPlugin={id:"lbl",afterDatasetsDraw(c){const ctx=c.ctx;ctx.save();ctx.font="600 11px "+css("--font");ctx.fillStyle=css("--fg");ctx.textAlign="center";
-    c.data.datasets.forEach((ds,di)=>c.getDatasetMeta(di).data.forEach((el,i)=>{const p=ds.data[i];ctx.fillText(p.sector,el.x,el.y-(el.options.radius||6)-4)}));ctx.restore()}};
+    c.data.datasets.forEach((ds,di)=>c.getDatasetMeta(di).data.forEach((el,i)=>{const p=ds.data[i];ctx.fillStyle=p.sector===trackedStock?.sector?"#e29400":css("--fg");ctx.fillText(p.sector,el.x,el.y-(el.options.radius||6)-4)}));ctx.restore()}};
   const ds=Object.keys(BCLS).map(k=>({label:k,data:pts.filter(p=>p.cls===k).map(p=>({x:p.x,y:p.y,r:4+(p.size||0)/9,sector:p.sector})),
     backgroundColor:css(BCLS[k])+"bb",borderColor:css(BCLS[k])}));
   mk("bubChart",{type:"bubble",data:{datasets:ds},plugins:[labelPlugin],options:baseOpts({interaction:{mode:"nearest",intersect:true},
@@ -2202,6 +2219,108 @@ if(koreaView==="sector"){
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change",()=>st.D&&render());
 new MutationObserver(()=>st.D&&render()).observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
 
+let trackedStock;
+const finder=$("#stockFinder"), query=$("#stockQuery"), results=$("#stockResults"), trace=$("#stockTrace");
+const sections=["sectorRanks","sectorTurnover","sectorRotation","sectorJointFlow","sectorLeadership","sectorTrends","sector","flow"];
+const marks=new MutationObserver(markStock);
+function clearStockTrace(){
+  trackedStock=null;
+  marks.disconnect();
+  trace.hidden=true;
+  document.querySelectorAll(".stock-match").forEach(el=>el.classList.remove("stock-match"));
+  window.Chart?.getChart("bubChart")?.draw();
+}
+function markStock(){
+  if(!trackedStock)return;
+  const {name,code,sector}=trackedStock;
+  const labels=new Set([name,code,sector,industryParents[sector],
+    Object.keys(rotationGroups).find(k=>rotationGroups[k].includes(sector))]);
+  for(const id of [...sections,"secTbl"]){
+    const section=$("#"+id);
+    for(const el of section.querySelectorAll("button,a,b,strong,h3,td,th,.code")){
+      const text=el.textContent.trim();
+      const match=labels.has(text)||el.dataset.sector===sector||el.dataset.turnoverSector===sector||
+        el.dataset.jointSector===sector||el.dataset.rotationSector===sector||text.startsWith(code+" ·");
+      el.classList.toggle("stock-match",match);
+    }
+  }
+}
+function showStock(stock){
+  clearStockTrace();
+  trackedStock=stock;
+  finder.close();
+  const {sector,market,name,code}=stock;
+  trace.innerHTML='<strong>'+esc(name)+' · '+esc(code)+' · '+esc(sector)+'</strong> <button class="ib" id="stopTrace">해제</button><div></div>';
+  $("#stopTrace").onclick=clearStockTrace;
+  trace.hidden=false;
+  for(const id of sections){
+    const section=$("#"+id);
+    const link=document.querySelector('#tabs a[href="#'+id+'"]');
+    const button=document.createElement("button");
+    button.className="ib";
+    button.textContent=link.textContent;
+    button.onclick=()=>{
+      const target=section.querySelector('#sectorRanksTable .stock-match[data-day="'+st.date+'"]')||
+        section.querySelector(".stock-match")||
+        (id==="sector"?$("#secTbl .stock-match"):null);
+      (target||section).scrollIntoView({block:"center",inline:"center"});
+      if(!target)button.textContent=link.textContent+" · 현재 조건에 없음";
+    };
+    trace.lastElementChild.append(button);
+    marks.observe(section,{childList:true,subtree:true});
+  }
+  for(const id of ["rotationMarket","sectorJointMarket"]){
+    $("#"+id).querySelector('[data-value="'+market+'"]:not(.on)')?.click();
+  }
+  if(st.D.sectors.some(s=>s.sector===sector)&&!st.slots.includes(sector)){
+    st.slots[st.slot]=sector;
+    renderSectorCharts();
+  }
+  const rankAdd=$("#sectorRanksAdd");
+  if(Array.from(rankAdd.options).some(option=>option.value===sector)){
+    rankAdd.value=sector;
+    rankAdd.dispatchEvent(new Event("change"));
+  }
+  st.bubSel=sector;
+  renderBubDetail();
+  window.Chart?.getChart("bubChart")?.draw();
+  markStock();
+}
+async function searchStock(){
+  if(!st.D||finder.open)return;
+  const date=st.date;
+  query.value="";
+  query.oninput=query.onkeydown=null;
+  results.textContent="종목 불러오는 중";
+  finder.showModal();
+  try{
+    const markets=await loadRotationStocks(date);
+    const stocks=Object.entries(markets).flatMap(([market,rows])=>rows.map(([code,name,sector])=>({market,code,name,sector})));
+    query.oninput=()=>{
+      const value=query.value.trim().toLowerCase().replaceAll(" ","");
+      const hits=stocks.filter(s=>s.code.toLowerCase().includes(value)||s.name.toLowerCase().replaceAll(" ","").includes(value))
+        .sort((a,b)=>Number(b.name===value||b.code===value)-Number(a.name===value||a.code===value)).slice(0,20);
+      results.replaceChildren();
+      for(const stock of hits){
+        const btn=document.createElement("button");
+        btn.className="ib";
+        btn.textContent=stock.name+" · "+stock.code+" · "+stock.sector;
+        btn.onclick=()=>{if(st.date===date)showStock(stock)};
+        results.append(btn);
+      }
+      if(!hits.length)results.textContent="검색 결과 없음";
+    };
+    query.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing)results.querySelector("button")?.click()};
+    query.oninput();
+  }catch{results.textContent="종목 자료를 불러오지 못했습니다."}
+}
+$("#stockFind").onclick=searchStock;
+document.addEventListener("keydown",e=>{
+  if(koreaView==="sector"&&e.ctrlKey&&e.shiftKey&&!e.metaKey&&!e.altKey&&e.code==="KeyK"&&!e.repeat){
+    e.preventDefault();
+    if(finder.open)finder.close();else searchStock();
+  }
+});
 init();
 })();
 </script>
