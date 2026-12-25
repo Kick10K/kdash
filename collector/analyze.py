@@ -512,6 +512,8 @@ def build_many(targets, *, audit=True):
         data["sector_rank_member_inputs"] = (rank_members.catalog, rank_members.rows([t, *rank[5].values()]))
         data["rotation_stocks"] = rotation_stock_snapshot(day, primary)
         data["sector_classification_revision"] = revision
+        if day.get("source") == "kiwoom":
+            data["flowSource"] = "키움 · KRX+NXT"
         if day.get("provisional"):
             data["provisional"] = True
         if audit:

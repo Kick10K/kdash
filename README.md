@@ -6,7 +6,9 @@ PC와 모바일에서 볼 수 있고, 상단에서 날짜를 고르면 모든 �
 ```
 collector/      수집·계산 (Python)
   run.py          실행기
-  fetch_krx.py    금융위원회 주식시세 · KRX 수급·지수 · 금융투자협회 · 환율 수집
+  kiwoom.py       국내주식 키움 REST API
+  collect_kiwoom_flow.py  원 단위 통합 수급·일별 자료 검증 및 저장
+  fetch_krx.py    금융투자협회 증시자금 수집
   analyze.py      강도·동시수급·연속수급·매집추적·섹터진단 계산
   build_industry_classification.py KIND 주요제품·WICS 업종 → 단일 주력 산업 등록부
   apply_industry_review.py 기업별 관리대장의 수정 업종코드 반영
@@ -49,7 +51,7 @@ bash run_daily.sh --rebuild         # 저장된 원천 데이터로 다시 계�
 bash run_daily.sh --sample --no-notify  # 가상 데이터로 화면 시험
 .venv/bin/python collector/industry_registry.py  # 등록부 기반 분류 계층 갱신
 bash publish_setup.sh              # GitHub 저장소 연결 + 첫 업로드
-bash register_task.sh              # 평일 18:40 자동 실행 등록
+bash register_task.sh              # 기존 Mac용 예약 등록 (키움 수집에는 사용하지 않음)
 bash unregister_task.sh            # 자동 실행 등록 해제
 ```
 
@@ -70,7 +72,7 @@ Mac 자동 실행은 `launchd`를 사용하며 **Mac 시스템 시간대 기준 
 ### 처음 데이터 준비
 
 1. `bash setup_mac.sh`로 필요한 패키지를 설치합니다.
-2. **KRX 계정 만들기**: data.krx.co.kr 무료 회원가입. pykrx 최신 버전은 KRX 로그인이 필요한 데이터에 `KRX_ID`, `KRX_PW` 환경변수를 씁니다.
+2. **키움 REST API**: 등록한 VM 공인 IP에서 환경변수 KIWOOM_APP_KEY와 KIWOOM_APP_SECRET을 설정합니다.
 3. 저장된 산업분류 등록부를 사용합니다. 신규 종목과 분류 변경은 기업별 산업분류 관리대장에서 검토합니다.
 4. 과거 데이터 채우기 (추적·섹터 계산에 최소 40거래일 필요):
    ```
@@ -81,7 +83,7 @@ Mac 자동 실행은 `launchd`를 사용하며 **Mac 시스템 시간대 기준 
 
 ## 2. 매일 자동 수집 · 모바일
 
-**설정 파일**: `settings.sh`에 KRX 계정, 텔레그램, 업로드 여부를 적습니다. (GitHub에 올라가지 않음)
+**설정 파일**: `settings.sh`에 키움 환경변수, 텔레그램, 업로드 여부를 적습니다. (GitHub에 올라가지 않음)
 
 **자동 실행 등록**: `register_task.command`를 한 번 더블클릭 → Mac 시스템 시간대 기준
 평일 18:40에 `run_daily.sh`가 실행됩니다. 잠자기 중 놓친 실행은 깨어난 뒤 처리합니다.
@@ -118,6 +120,24 @@ Public 저장소라 주소를 아는 사람은 볼 수 있습니다. 올라가�
 | 시장 위험도 | 반대매매 비중·급증, 미수금·신용 급증, 예탁금 이탈을 점수화 |
 
 섹터 패턴은 상대강도(RS)·시장폭(breadth)·20일선 추세를 함께 봅니다.
+
+### 키움 REST API 운영
+
+VM의 /opt/kdash에 main을 체크아웃하고 kdash 계정에 작업 폴더와 GitHub push 권한을 부여합니다.
+가상환경 .venv에 requirements.txt를 설치하고 /etc/kdash/kiwoom.env에 KIWOOM_APP_KEY와 KIWOOM_APP_SECRET을 설정합니다.
+과거 시세가 필요한 경우에만 DATA_GO_KR_SERVICE_KEY를 추가합니다. 환경 파일은 Git 외부에서 권한 600으로 보관합니다.
+deploy/kdash.service와 deploy/kdash.timer를 /etc/systemd/system/에 설치하고 systemctl daemon-reload 후
+systemctl enable --now kdash.timer로 평일 20:10 KST 실행을 등록합니다. 휴장일은 건너뜁니다.
+기존 Mac 예약과 중복 실행하지 않습니다. 최초 실수집은 등록한 VM에서 수행합니다.
+
+ka10066 통합 순매수는 연속조회하며 외국인·기관계 순매수 합계 절댓값 상위 20개 종목의 12개 항목을
+같은 날짜 ka10059 통합 자료와 대조합니다. 차이가 있으면 저장하지 않습니다.
+data/raw/kiwoom의 flow_YYYYMMDD.json은 원 단위이며 latest.json과 manifest.json은 최신 거래일을 가리킵니다.
+기존 KDASH 계산 파일은 백만원 단위입니다. 과거 누락일은 --date YYYY-MM-DD로 지정해 ka10059로 복원합니다.
+전 종목 조회는 2,800개 기준 호출 간격만 약 19분입니다. 과거 시총과 종목 목록은 금융위원회 시세를 사용합니다.
+키움 순매수 자료에는 매수·매도 총액이 없으므로 해당 차트는 순매수만 표시합니다.
+ETF 가격은 ka40003, 지수는 ka20006, 종목 목록은 ka10099, 통합 시세는 ka10095를 사용합니다.
+액티브 ETF 납입자산 구성은 운용사 공시를 사용합니다.
 
 ### 금융위원회 주식시세 V3
 

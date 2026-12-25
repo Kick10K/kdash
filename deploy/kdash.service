@@ -1,0 +1,13 @@
+[Unit]
+Description=KDASH Korean market close
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=kdash
+WorkingDirectory=/opt/kdash
+EnvironmentFile=/etc/kdash/kiwoom.env
+Environment=TZ=Asia/Seoul
+ExecStart=/bin/bash /opt/kdash/deploy/update.sh
+TimeoutStartSec=90min

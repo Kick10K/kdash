@@ -23,7 +23,7 @@ kdash_ready() {
         return 1
     fi
     KDASH_PYTHON="$KDASH_ROOT/.venv/bin/python"
-    if ! "$KDASH_PYTHON" -c 'import pandas, numpy, requests, pykrx, FinanceDataReader' >/dev/null 2>&1; then
+    if ! "$KDASH_PYTHON" -c 'import pandas, numpy, requests, exchange_calendars, FinanceDataReader' >/dev/null 2>&1; then
         echo '필요한 Python 패키지가 준비되지 않았습니다. bash setup_mac.sh를 다시 실행하세요.' >&2
         return 1
     fi
@@ -31,7 +31,7 @@ kdash_ready() {
 
 kdash_settings() {
     if [[ ! -f "$KDASH_ROOT/settings.sh" ]]; then
-        echo 'settings.example.sh를 settings.sh로 복사하고 KRX 계정을 입력하세요.' >&2
+        echo 'settings.example.sh를 settings.sh로 복사하고 키움 환경변수를 입력하세요.' >&2
         return 1
     fi
     source "$KDASH_ROOT/settings.sh"

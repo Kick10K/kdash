@@ -49,13 +49,12 @@ WINDOWS = (5, 20, 60)
 OUTPUT_PREFIX = "window.KD_ETF_TRENDS="
 
 
-def _closes(fetch, code: str, start: str, end: str) -> pd.Series:
-    prices = fetch(start, end, code)
-    if prices.empty or "종가" not in prices:
-        raise ValueError(f"{code} 종가 응답 없음")
-    closes = pd.to_numeric(prices["종가"], errors="coerce")
-    closes.index = closes.index.strftime("%Y-%m-%d")
-    return closes.sort_index().where(closes > 0)
+def _closes(code, start, end):
+    etf = code not in KOSDAQ_SECTOR_INDICES
+    tr_code = code if etf else index_code(code, KOSDAQ_SECTOR_INDICES[code])
+    rows = price_series(tr_code, start, end, etf=etf)
+    return pd.Series({dt.datetime.strptime(day, "%Y%m%d").date().isoformat(): val[0]
+                      for day, val in rows.items()}).sort_index()
 
 
 def _measurements(closes: pd.Series, dates: list[str]) -> dict:
@@ -83,7 +82,7 @@ def _measurements(closes: pd.Series, dates: list[str]) -> dict:
 def update_etf_trends(dates: list[str], refresh: list[str]) -> None:
     if not dates:
         return
-    from pykrx import stock
+    from kiwoom import index_code, price_series
 
     output = C.OUT_DIR / "etf-trends.js"
     groups = {group: [{"code": code, "sector": sector, "name": name}
@@ -106,19 +105,17 @@ def update_etf_trends(dates: list[str], refresh: list[str]) -> None:
     start = (dt.date.fromisoformat(targets[0]) - dt.timedelta(days=120)).strftime("%Y%m%d")
     end = targets[-1].replace("-", "")
     rows = {date: {} for date in targets}
-    benchmark = _closes(stock.get_etf_ohlcv_by_date, ETF_GROUPS["KS"][0][0], start, end)
+    benchmark = _closes(ETF_GROUPS["KS"][0][0], start, end)
     if pd.isna(benchmark.get(targets[-1])):
         raise ValueError(f"{targets[-1]} KRX ETF 종가 미확정")
     calendar = sorted(set(benchmark.index).union(targets))
     etfs = [code for funds in ETF_GROUPS.values() for code, _, _ in funds]
-    for fetch, codes in ((stock.get_etf_ohlcv_by_date, etfs),
-                         (stock.get_index_ohlcv, KOSDAQ_SECTOR_INDICES)):
-        for code in codes:
-            closes = benchmark if code == etfs[0] else _closes(fetch, code, start, end)
-            for date, values in _measurements(closes.reindex(calendar), targets).items():
-                rows[date][code] = values
-            if code not in rows[targets[-1]]:
-                raise ValueError(f"{targets[-1]} {code} 종가 없음")
+    for code in [*etfs, *KOSDAQ_SECTOR_INDICES]:
+        closes = benchmark if code == etfs[0] else _closes(code, start, end)
+        for date, values in _measurements(closes.reindex(calendar), targets).items():
+            rows[date][code] = values
+        if code not in rows[targets[-1]]:
+            raise ValueError(f"{targets[-1]} {code} 종가 없음")
     saved.update(rows)
     data = {"windows": WINDOWS, "groups": groups, "indices": indices, "days": dict(sorted(saved.items()))}
     js = OUTPUT_PREFIX + json.dumps(data, ensure_ascii=False, separators=(",", ":")) + ";\n"

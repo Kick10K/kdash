@@ -1,7 +1,6 @@
 """Daily turnover and price comparisons for KRX market-size indices."""
 from datetime import date, timedelta
 import json
-import math
 import tempfile
 
 import config as C
@@ -38,7 +37,7 @@ def _measure(series, dates, end, size):
 def update_market_size_map(dates: list[str]) -> None:
     if not dates:
         return
-    from pykrx import stock
+    from kiwoom import index_code, price_series
 
     output = C.OUT_DIR / "market-size-map.js"
     saved = {}
@@ -50,13 +49,10 @@ def update_market_size_map(dates: list[str]) -> None:
     end = targets[-1].replace("-", "")
     series = {}
     for code in INDICES:
-        frame = stock.get_index_ohlcv(start, end, code)
-        if frame.empty or not frame.index.is_unique:
-            raise ValueError(f"{code} 지수 시세 없음 또는 중복")
+        history = price_series(index_code(code, INDICES[code]), start, end)
         series[code] = {
-            stamp.strftime("%Y-%m-%d"): (float(close), int(value))
-            for stamp, close, value in frame[["종가", "거래대금"]].itertuples()
-            if math.isfinite(close) and close > 0 and math.isfinite(value) and value > 0
+            date.fromisoformat(day).isoformat(): (close, value)
+            for day, (close, value) in history.items() if value > 0
         }
     calendar = sorted(set(targets).union(*(points.keys() for points in series.values())))
     positions = {day: i for i, day in enumerate(calendar)}

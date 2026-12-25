@@ -13,9 +13,6 @@
 """
 import argparse
 import datetime as dt
-import gzip
-import json
-import os
 import sys
 from pathlib import Path
 
@@ -25,55 +22,12 @@ import pandas as pd  # noqa: E402
 
 import config as C  # noqa: E402
 from analyze import build_many, raw_dates, sector_revision, write_output  # noqa: E402
-from sector_audit import summarize_raw_day  # noqa: E402
 
 KST = dt.timezone(dt.timedelta(hours=9))
 
 
 def today_kst():
     return dt.datetime.now(KST).date()
-
-
-def collect(date: str, force=False) -> bool:
-    from fetch_krx import fetch_day
-    from fetch_krx import RAW_VERSION
-    p = C.RAW_DIR / f"{date}.json.gz"
-    now = dt.datetime.now(KST)
-    provisional = date == now.date().isoformat() and now.hour < 20
-    if p.exists() and not force:
-        try:
-            saved = json.loads(gzip.decompress(p.read_bytes()))
-            if saved.get("v", 1) >= RAW_VERSION and (not saved.get("provisional") or provisional):
-                return True
-            reason = "확정 수급 갱신" if saved.get("provisional") and not provisional else "형식 갱신"
-            print(f"[수집] {date} ({reason}으로 다시 받음)")
-        except Exception:
-            pass
-    else:
-        print(f"[수집] {date}")
-    day = None
-    for attempt in range(3):
-        try:
-            day = fetch_day(date)
-            if day is not None:
-                summarize_raw_day(day, {})
-            break
-        except Exception as e:
-            print(f"  오류 ({attempt + 1}/3): {e}")
-            import time
-            time.sleep(10)
-    else:
-        print("  건너뜀 - 나중에 같은 명령을 다시 실행하면 이어서 받습니다")
-        return False
-    if not day:
-        print("  휴장일 또는 데이터 없음")
-        return False
-    if provisional:
-        day["provisional"] = True
-    C.RAW_DIR.mkdir(parents=True, exist_ok=True)
-    p.write_bytes(gzip.compress(json.dumps(day, ensure_ascii=False, separators=(",", ":")).encode("utf-8")))
-    print(f"  종목 {len(day['stocks'])} · 수급 {len(day['flows'])}")
-    return True
 
 
 def update_funds(end: str, days_back=400, debug=False):
@@ -105,33 +59,6 @@ def update_etfs(refresh=None):
     return True
 
 
-def business_days_back(end: dt.date, n: int):
-    d, out = end, []
-    while len(out) < n:
-        if d.weekday() < 5:
-            out.append(d.isoformat())
-        d -= dt.timedelta(days=1)
-    return sorted(out)
-
-
-def repair_recent_trading_days(end: str) -> list[str]:
-    from pykrx import stock
-
-    saved = [date for date in raw_dates() if date <= end]
-    if not saved:
-        return []
-    start = (dt.date.fromisoformat(end) - dt.timedelta(days=45)).isoformat()
-    expected = stock.get_index_ohlcv(start.replace("-", ""), end.replace("-", ""), "1001")
-    if expected.empty:
-        raise ValueError(f"{end} 기준 KRX 거래일을 확인하지 못했습니다.")
-    recent = expected.index[-20:].strftime("%Y-%m-%d")
-    missing = [date for date in recent if date >= saved[0] and date not in saved]
-    for date in missing:
-        if not collect(date):
-            raise ValueError(f"{date} KRX 거래일 수급 누락으로 게시를 보류합니다.")
-    return missing
-
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--date")
@@ -140,19 +67,25 @@ def main():
     ap.add_argument("--rebuild", action="store_true")
     ap.add_argument("--sample", action="store_true")
     ap.add_argument("--debug-funds", action="store_true")
-    ap.add_argument("--force", action="store_true", help="이미 받은 날짜도 다시 수집")
+
     ap.add_argument("--funds-only", action="store_true", help="증시자금만 다시 받고 전체 재계산 (KRX 로그인 불필요)")
     ap.add_argument("--etf-only", action="store_true", help="업종 ETF 추세만 다시 계산")
     ap.add_argument("--active-etf-only", action="store_true", help="국내 액티브 ETF 편입 변화만 갱신")
     ap.add_argument("--us-only", action="store_true", help="미국 업종 ETF MMT만 갱신")
     ap.add_argument("--no-notify", action="store_true", help="텔레그램 알림 끄기")
     a = ap.parse_args()
+    if a.backfill < 0:
+        ap.error("--backfill은 양수여야 합니다.")
 
     if a.prices_only:
         from stock_prices import cache_prices, latest_available
 
         try:
-            cache_prices(dt.date.fromisoformat(a.date).isoformat() if a.date else latest_available(dt.datetime.now(KST)))
+            latest = latest_available(dt.datetime.now(KST))
+            target = dt.date.fromisoformat(a.date).isoformat() if a.date else latest
+            if target > latest:
+                sys.exit(f"{target} 과거 시세 공개 전")
+            cache_prices(target)
         except ValueError as error:
             sys.exit(str(error))
         return
@@ -187,17 +120,26 @@ def main():
             update_funds(today_kst().isoformat())
         dates = raw_dates()
     else:
-        if not os.environ.get("DATA_GO_KR_SERVICE_KEY", "").strip():
-            sys.exit("주식시세 조회에 DATA_GO_KR_SERVICE_KEY 설정이 필요합니다.")
+        from collect_kiwoom_flow import collect
+        from exchange_calendars import get_calendar
+
         end = dt.date.fromisoformat(a.date) if a.date else today_kst()
-        if not a.date and dt.datetime.now(KST).hour < 20:
-            end -= dt.timedelta(days=1)  # KRX 시간외 포함 확정 수급은 20시 이후
-        # 기본: 최근 5영업일 중 빠진 날짜를 채움 (PC가 꺼져 있던 날도 자동 복구)
-        targets = business_days_back(end, max(a.backfill, 5))
-        got = [d for d in targets if collect(d, a.force)]
-        got = sorted(set(got + repair_recent_trading_days(end.isoformat())))
+        calendar = get_calendar("XKRX")
+        if not calendar.is_session(end.isoformat()):
+            print(f"{end} 휴장")
+            return
+        targets = [end]
+        if a.backfill > 1:
+            start = calendar.session_offset(end.isoformat(), 1 - a.backfill)
+            targets = [d.date() for d in calendar.sessions_in_range(start, end.isoformat())]
+        dates = []
+        for day in targets:
+            try:
+                if collect(day):
+                    dates.append(day.isoformat())
+            except (ValueError, OSError, KeyError, StopIteration) as error:
+                sys.exit(str(error))
         update_funds(end.isoformat())
-        dates = got
 
     stored = set(raw_dates())
     if len(dates) > 150 and not a.rebuild:

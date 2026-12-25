@@ -22,36 +22,28 @@ def save_json(path, data):
 
 
 def fetch_prices(day, tickers):
-    from pykrx.website.krx.market.core import 전종목시세
+    from stock_prices import fetch_prices as fetch_history
 
-    frame = 전종목시세().fetch(day.replace("-", ""), "ALL")
-    if frame.empty or any((frame["MKT_NM"] == market).sum() < 500 for market in MARKETS):
-        raise ValueError(f"{day} 코스피·코스닥 시세 범위 부족")
-    selected = frame[frame["MKT_NM"].isin(MARKETS) & frame["ISU_SRT_CD"].isin(tickers)]
-    fields = ["ISU_SRT_CD", "MKT_NM", "TDD_CLSPRC", "FLUC_RT", "MKTCAP"]
-    result = {}
-    for ticker, market, close, change, cap in selected[fields].itertuples(index=False, name=None):
-        if close in ("-", "") or cap in ("-", ""):
-            continue
-        close = float(close.replace(",", ""))
-        cap = float(cap.replace(",", ""))
-        if close > 0 and cap > 0:
-            result[ticker] = [MARKETS[market], close, float(change.replace(",", "")) if change not in ("-", "") else 0,
-                              round(cap / 1e8, 1)]
+    stocks = fetch_history(day)
+    if not stocks:
+        raise ValueError(f"{day} 공개 시세 없음")
+    result = {code: [row["m"], row["c"], row["r"], row["cap"]]
+              for code, row in stocks.items() if code in tickers and row["c"] > 0 and row["cap"] > 0}
     if len(result) < len(tickers) * .5:
         raise ValueError(f"{day} 분류 종목 시세 범위 부족")
     return result
 
 
 def collect(start, finish, tickers, cache):
-    from pykrx import stock
+    from kiwoom import price_series
 
     warmup = start - relativedelta(months=7)
     want_from, want_to = (day.strftime("%Y%m%d") for day in (warmup, finish))
     indices = {}
-    for name, code in (("KOSPI", "1001"), ("KOSDAQ", "2001")):
-        series = stock.get_index_ohlcv(want_from, want_to, code)["종가"]
-        indices[name] = dict(zip(series.index.strftime("%Y-%m-%d"), map(float, series)))
+    for name in ("KOSPI", "KOSDAQ"):
+        series = price_series("001" if name == "KOSPI" else "101", want_from, want_to)
+        indices[name] = {dt.datetime.strptime(day, "%Y%m%d").date().isoformat(): pair[0]
+                         for day, pair in series.items()}
         sleep(.6)
     dates = sorted(indices["KOSPI"])
     if not dates or dates != sorted(indices["KOSDAQ"]) or dates[-1] != finish.isoformat():
@@ -90,13 +82,14 @@ def import_marcap(start, end, tickers, cache, folder):
 
     warmup = start - relativedelta(months=7)
     indices = {}
-    for name, code, krx_code in (("KOSPI", "KS11", "1001"), ("KOSDAQ", "KQ11", "2001")):
+    for name, code in (("KOSPI", "KS11"), ("KOSDAQ", "KQ11")):
         series = fdr.DataReader(code, warmup, end)["Close"].round(2)
         reference = fdr.DataReader(f"NAVER:{name}", warmup, end)["Close"].round(2)
         if len(reference) < len(series):
-            from pykrx import stock
-
-            direct = stock.get_index_ohlcv(warmup.strftime("%Y%m%d"), end.strftime("%Y%m%d"), krx_code)["종가"].round(2)
+            from kiwoom import price_series
+            history = price_series("001" if name == "KOSPI" else "101",
+                                   warmup.strftime("%Y%m%d"), end.strftime("%Y%m%d"))
+            direct = pd.Series({pd.Timestamp(d): v[0] for d, v in history.items()}).round(2)
             reference = reference.combine_first(direct)
         if not series.equals(reference):
             raise ValueError(f"{name} 지수 이력이 독립 조회와 일치하지 않습니다.")

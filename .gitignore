@@ -15,3 +15,5 @@ data/last_run.log
 data/sectors_run.log
 data/collect.log
 .github/
+
+data/raw/kiwoom/

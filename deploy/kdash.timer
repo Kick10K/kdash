@@ -1,0 +1,10 @@
+[Unit]
+Description=KDASH weekdays at 20:10 Seoul
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 20:10:00 Asia/Seoul
+AccuracySec=1s
+Persistent=false
+
+[Install]
+WantedBy=timers.target
