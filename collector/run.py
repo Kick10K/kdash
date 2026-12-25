@@ -152,7 +152,7 @@ def main():
         from stock_prices import cache_prices, latest_available
 
         try:
-            cache_prices(dt.date.fromisoformat(a.date).isoformat() if a.date else latest_available(today_kst()))
+            cache_prices(dt.date.fromisoformat(a.date).isoformat() if a.date else latest_available(dt.datetime.now(KST)))
         except ValueError as error:
             sys.exit(str(error))
         return
