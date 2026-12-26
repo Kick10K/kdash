@@ -284,7 +284,7 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
       <button class="ib" id="stockFind" aria-keyshortcuts="Control+Shift+K">종목 검색 ⌃⇧K</button>
       <a href="#sectorRanks">순위 변화</a><a href="#sectorTurnover">거래대금</a><a href="#sectorRotation">섹터 간 이동</a>
       <a href="#sectorJointFlow">동반 순매수·순매도</a><a href="#sectorLeadership">주도섹터</a><a href="#etfTrends">업종 ETF</a>
-      <a href="#sectorTrends">섹터 추세</a><a href="#sector">순위·패턴</a><a href="#flow">기관 수급</a>
+      <a href="#sector">순위·패턴</a><a href="#sectorTrends">섹터 추세</a><a href="#flow">기관 수급</a>
     </nav>
   </div>
 </header>
@@ -681,6 +681,16 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
       </details>
     </section>
 
+    <section class="sec" id="sector">
+      <div class="sh"><h2>섹터 순위 · 패턴</h2><span class="meta">대표주(시총 상위 최대 12종목) 동일가중 · 시장 대비 초과수익 기준</span>
+        <button type="button" class="ib" id="jumpSectorJointFlow">외국인·기관 동반 수급 보기</button></div>
+      <div class="grid g4" id="secCards"></div>
+      <section class="panel sector-card-detail" id="sectorCardDetail" aria-labelledby="sectorCardTitle" hidden>
+        <div class="sh"><div><h3 id="sectorCardTitle" tabindex="-1"></h3><div class="sub" id="sectorCardMeta"></div></div>
+          <button type="button" class="ib" id="sectorCardClose">닫기</button></div>
+        <div class="tw scroll-y"><table id="sectorCardStocks"></table></div>
+      </section>
+    </section>
     <section class="sec" id="sectorTrends" aria-labelledby="sectorTrendsTitle">
       <div class="sh"><h3 id="sectorTrendsTitle">섹터 추세 <span class="sub">첫 거래일 100 기준 · 전체 섹터 공통 눈금</span></h3>
         <div class="sector-chart-controls">
@@ -703,16 +713,6 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
       <div class="tw scroll-y" style="margin-top:12px"><table id="secTbl"></table></div>
     </section>
 
-    <section class="sec" id="sector">
-      <div class="sh"><h2>섹터 순위 · 패턴</h2><span class="meta">대표주(시총 상위 최대 12종목) 동일가중 · 시장 대비 초과수익 기준</span>
-        <button type="button" class="ib" id="jumpSectorJointFlow">외국인·기관 동반 수급 보기</button></div>
-      <div class="grid g4" id="secCards"></div>
-      <section class="panel sector-card-detail" id="sectorCardDetail" aria-labelledby="sectorCardTitle" hidden>
-        <div class="sh"><div><h3 id="sectorCardTitle" tabindex="-1"></h3><div class="sub" id="sectorCardMeta"></div></div>
-          <button type="button" class="ib" id="sectorCardClose">닫기</button></div>
-        <div class="tw scroll-y"><table id="sectorCardStocks"></table></div>
-      </section>
-    </section>
   </div>
 
   <section class="sec" id="flow">
@@ -2257,7 +2257,7 @@ new MutationObserver(()=>st.D&&render()).observe(document.documentElement,{attri
 
 let trackedStock;
 const finder=$("#stockFinder"), query=$("#stockQuery"), results=$("#stockResults"), trace=$("#stockTrace");
-const sections=["sectorRanks","sectorTurnover","sectorRotation","sectorJointFlow","sectorLeadership","sectorTrends","sector","flow"];
+const sections=["sectorRanks","sectorTurnover","sectorRotation","sectorJointFlow","sectorLeadership","sector","sectorTrends","flow"];
 const marks=new MutationObserver(markStock);
 function clearStockTrace(){
   trackedStock=null;
