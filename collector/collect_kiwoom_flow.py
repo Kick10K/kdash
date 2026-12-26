@@ -60,10 +60,12 @@ def indices(api, day):
     return result
 
 
-def quotes(api, universe):
+def quotes(api, universe, day):
     stocks = {}
     for row in api.quotes(sorted(universe)):
         code = ticker(row)
+        if row["dt"] != day:
+            raise ValueError(f"{code} 시세 기준일 불일치")
         if code in stocks or code not in universe:
             raise ValueError(f"시세 중복 또는 미등록 종목 {code}")
         market, info = universe[code]
@@ -180,7 +182,7 @@ def collect(date):
         index = indices(api, day)
         if date == now.date():
             rows, checked = collect_flow(api, day)
-            stocks = quotes(api, api.universe())
+            stocks = quotes(api, api.universe(), day)
             if dt.datetime.now(KST).date() != date:
                 raise ValueError("수집 도중 거래일이 변경됐습니다.")
             publish(day, rows, checked, stocks, index, "ka10066")

@@ -98,6 +98,9 @@ class Client:
         result = {}
         for market, flag in (("KS", "0"), ("KQ", "10")):
             for row in self.pages("ka10099", "stkinfo", {"mrkt_tp": flag}, "list"):
+                # ka10099 코스피 목록에는 ETF·ETN도 포함된다.
+                if row["marketName"] not in ("거래소", "코스닥", "리츠", "인프라투자금융"):
+                    continue
                 code = row["code"]
                 if code in result:
                     raise ValueError(f"중복 종목 {code}")
