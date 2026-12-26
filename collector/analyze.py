@@ -260,7 +260,7 @@ def sector_rank_rows(P: Panel, t: str, members_all: dict, lookback=None):
             pivot = "바닥 전환 시도"
         else:
             pivot = None
-        win = 20
+        win = 60
         s_ = sidx.iloc[-win:]
         m_ = (1 + mret[mk].iloc[-win:] / 100).cumprod()
         series[sec] = {"lead": [P.name.get(m) for m in mem[:3]], "d": list(s_.index), "s": [r2(v / s_.iloc[0] * 100, 2) for v in s_],

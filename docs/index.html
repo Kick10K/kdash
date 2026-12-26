@@ -682,8 +682,14 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
     </section>
 
     <section class="sec" id="sectorTrends" aria-labelledby="sectorTrendsTitle">
-      <div class="sh"><h3 id="sectorTrendsTitle">섹터 추세 <span class="sub">첫 거래일 100 기준 20일 누적 · 전체 섹터 공통 눈금</span></h3>
+      <div class="sh"><h3 id="sectorTrendsTitle">섹터 추세 <span class="sub">첫 거래일 100 기준 · 전체 섹터 공통 눈금</span></h3>
         <div class="sector-chart-controls">
+          <div class="seg" id="secChartPeriod" role="group" aria-label="섹터 추세 기간">
+            <button type="button" data-days="5" aria-pressed="false">1주</button>
+            <button type="button" data-days="20" class="on" aria-pressed="true">1개월</button>
+            <button type="button" data-days="60" aria-pressed="false">3개월</button>
+          </div>
+          <span class="sub" id="secChartRange"></span>
           <span class="meta">차트 칸을 고른 뒤 아래 표에서 섹터를 누르면 해당 차트가 바뀝니다.</span>
           <button type="button" class="ib" id="secChartReset" aria-controls="secCharts" disabled>초기화</button>
         </div>
@@ -1824,6 +1830,13 @@ function renderSectors(){
   renderBubble();
 }
 
+let chartDays=20;
+$("#secChartPeriod").addEventListener("click",e=>{
+  const button=e.target.closest("button[data-days]");
+  if(!button||button.disabled)return;
+  chartDays=Number(button.dataset.days);
+  renderSectorCharts();
+});
 function renderSectorCharts(){
   const S=st.D.sectors;
   const avail=S.map(s=>s.sector);
@@ -1838,7 +1851,22 @@ function renderSectorCharts(){
     <div class="cv short"><canvas id="sc_${i}"></canvas></div>
     ${sectorMembersButton(s)}</div>`).join("");
   // 선택한 차트를 바꿔도 같은 기준일의 전체 섹터 범위를 유지한다.
-  const values=Object.values(st.D.sector_series).flatMap(z=>[...z.s,...z.m]).filter(Number.isFinite);
+  const series=st.D.sector_series;
+  const dates=Object.values(series)[0]?.d||[];
+  if(chartDays>dates.length)chartDays=dates.length>=20?20:5;
+  for(const button of $("#secChartPeriod").children){
+    const days=Number(button.dataset.days);
+    button.disabled=days>dates.length;
+    button.classList.toggle("on",days===chartDays);
+    button.setAttribute("aria-pressed",String(days===chartDays));
+  }
+  const range=dates.slice(-chartDays);
+  $("#secChartRange").textContent=range.length?range[0]+" ~ "+range.at(-1)+" · "+range.length+"거래일":"";
+  const rebase=points=>{
+    const tail=points.slice(-chartDays);
+    return tail.map(v=>v==null||!tail[0]?null:Math.round(v/tail[0]*10000)/100);
+  };
+  const values=Object.values(series).flatMap(z=>[...rebase(z.s),...rebase(z.m)]).filter(Number.isFinite);
   const low=Math.min(100,...values), high=Math.max(100,...values);
   const step=Math.max(5,Math.ceil((high-low)/50)*5);
   const min=Math.floor((low-1)/step)*step, max=Math.ceil((high+1)/step)*step;
@@ -1846,9 +1874,9 @@ function renderSectorCharts(){
     const options=baseOpts();
     Object.assign(options.scales.y,{min,max});
     options.scales.y.ticks.stepSize=step;
-    mk("sc_"+i,{type:"line",data:{labels:z.d.map(d=>d.slice(5)),datasets:[
-      {label:"대표주",data:z.s,borderColor:css("--up"),borderWidth:2,pointRadius:0},
-      {label:"시장",data:z.m,borderColor:css("--down"),borderWidth:1.6,borderDash:[4,3],pointRadius:0}]},options})});
+    mk("sc_"+i,{type:"line",data:{labels:z.d.slice(-chartDays).map(d=>d.slice(5)),datasets:[
+      {label:"대표주",data:rebase(z.s),borderColor:css("--up"),borderWidth:2,pointRadius:0},
+      {label:"시장",data:rebase(z.m),borderColor:css("--down"),borderWidth:1.6,borderDash:[4,3],pointRadius:0}]},options})});
   for(const row of $("#secTbl").querySelectorAll("tr[data-s]")){
     const slot=st.slots.indexOf(row.dataset.s);
     row.querySelector(".sector-chart-slot").innerHTML=slot<0?"":`<span class="chip c-acc">차트 ${slot+1}</span>`;
