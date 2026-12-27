@@ -8,6 +8,7 @@ import tempfile
 import pandas as pd
 
 import config as C
+from kiwoom import index_code, price_series
 
 ETF_GROUPS = {
     "KS": (
@@ -82,7 +83,7 @@ def _measurements(closes: pd.Series, dates: list[str]) -> dict:
 def update_etf_trends(dates: list[str], refresh: list[str]) -> None:
     if not dates:
         return
-    from kiwoom import index_code, price_series
+
 
     output = C.OUT_DIR / "etf-trends.js"
     groups = {group: [{"code": code, "sector": sector, "name": name}
@@ -111,12 +112,19 @@ def update_etf_trends(dates: list[str], refresh: list[str]) -> None:
     calendar = sorted(set(benchmark.index).union(targets))
     etfs = [code for funds in ETF_GROUPS.values() for code, _, _ in funds]
     for code in [*etfs, *KOSDAQ_SECTOR_INDICES]:
-        closes = benchmark if code == etfs[0] else _closes(code, start, end)
+        try:
+            closes = benchmark if code == etfs[0] else _closes(code, start, end)
+        except ValueError as error:
+            if code not in KOSDAQ_SECTOR_INDICES or "지수코드 미확인" not in str(error):
+                raise
+            print(error)
+            continue
         for date, values in _measurements(closes.reindex(calendar), targets).items():
             rows[date][code] = values
         if code not in rows[targets[-1]]:
             raise ValueError(f"{targets[-1]} {code} 종가 없음")
-    saved.update(rows)
+    for day, values in rows.items():
+        saved.setdefault(day, {}).update(values)
     data = {"windows": WINDOWS, "groups": groups, "indices": indices, "days": dict(sorted(saved.items()))}
     js = OUTPUT_PREFIX + json.dumps(data, ensure_ascii=False, separators=(",", ":")) + ";\n"
     with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=output.parent, delete=False) as handle:

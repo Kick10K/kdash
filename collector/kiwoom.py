@@ -131,7 +131,11 @@ def sectors(market):
 
 def index_code(code, label):
     if code[:2] in ("10", "20") and code[-2:] in ("02", "03", "04"):
-        return ("0" if code.startswith("10") else "1") + code[-2:]
+        market = "0" if code.startswith("10") else "1"
+        candidate = market + code[-2:]
+        if not any(row["code"] == candidate and label.split()[-1] in row["name"] for row in sectors(market)):
+            raise ValueError(f"키움 {label} 지수코드 미확인")
+        return candidate
     names = [row["code"] for row in sectors("1")
              if label in row["name"].replace(" ", "") and "150" in row["name"]]
     if len(names) != 1:
