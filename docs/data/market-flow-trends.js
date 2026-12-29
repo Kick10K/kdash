@@ -145,5 +145,6 @@ window.KD_MARKET_FLOWS={
 "2026-12-22":{"KS":{"foreign":[3989645036344,5113965323267],"institution":[3455306302375,3447323426712],"indexClose":5173.41},"KQ":{"foreign":[1525314534525,1700511456287],"institution":[406678741221,552886022693],"indexClose":744.27}},
 "2026-12-23":{"KS":{"foreign":[4191414624739,4170797239115],"institution":[4698089998567,3741945410858],"indexClose":5223.44},"KQ":{"foreign":[1505079937766,1593989028522],"institution":[481590462572,513563776670],"indexClose":740.53}},
 "2026-12-24":{"KS":{"foreignNet":-289823000000,"institutionNet":1807762000000,"indexClose":5246.43},"KQ":{"foreignNet":33793000000,"institutionNet":-42708000000,"indexClose":737.23}},
-"2026-12-28":{"KS":{"foreignNet":321099000000,"institutionNet":2226831000000,"indexClose":5139.09},"KQ":{"foreignNet":252950000000,"institutionNet":217928000000,"indexClose":737.7}}
+"2026-12-28":{"KS":{"foreignNet":321099000000,"institutionNet":2226831000000,"indexClose":5139.09},"KQ":{"foreignNet":252950000000,"institutionNet":217928000000,"indexClose":737.7}},
+"2026-12-29":{"KS":{"foreignNet":-424236000000,"institutionNet":-54297000000,"indexClose":5238.44},"KQ":{"foreignNet":205193000000,"institutionNet":56432000000,"indexClose":761.8}}
 };
