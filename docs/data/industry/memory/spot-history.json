@@ -256,6 +256,11 @@
       "change": 12.73,
       "source": "https://www.trendforce.com/price/dram/dram_contract",
       "usd": 310.0
+    },
+    "2026-11-30T15:00": {
+      "change": 0,
+      "source": "https://www.trendforce.com/price/dram/dram_contract",
+      "usd": 310
     }
   },
   "DDR4 8Gb (1Gx8) 3200": {
@@ -517,6 +522,10 @@
     "2026-12-30T18:10": {
       "change": -0.79,
       "usd": 37.6
+    },
+    "2026-12-31T18:10": {
+      "change": -0.53,
+      "usd": 37.4
     }
   },
   "DDR5 16Gb (2Gx8) 4800/5600": {
@@ -688,6 +697,10 @@
     "2026-12-30T18:10": {
       "change": -1.51,
       "usd": 48.398
+    },
+    "2026-12-31T18:10": {
+      "change": -1.38,
+      "usd": 47.729
     }
   },
   "DDR5 8GB SO-DIMM": {
@@ -695,6 +708,11 @@
       "change": 24.06,
       "source": "https://www.trendforce.com/price/dram/dram_contract",
       "usd": 165.0
+    },
+    "2026-11-30T15:00": {
+      "change": 0,
+      "source": "https://www.trendforce.com/price/dram/dram_contract",
+      "usd": 165
     }
   },
   "DDR5 RDIMM 32GB 4800/5600": {
@@ -768,6 +786,11 @@
       "change": 0.0,
       "source": "https://www.trendforce.com/price/flash/flash_contract",
       "usd": 30.608
+    },
+    "2026-11-30T17:00": {
+      "change": -7.97,
+      "source": "https://www.trendforce.com/price/flash/flash_contract",
+      "usd": 28.17
     }
   }
 }
