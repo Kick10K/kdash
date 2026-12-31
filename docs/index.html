@@ -72,6 +72,14 @@ h3{margin:0;font-size:15px;letter-spacing:-.01em}
 @media(max-width:680px){#marketSizeCharts .grid{grid-template-columns:1fr}}
 .market-size-key{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;color:#fff;font-size:11px}
 #marketSizeRows th{position:static;cursor:default}
+#marketSizeWeekly{margin-top:20px}
+#marketSizeWeekly .tw{margin-top:10px}
+#marketSizeWeekly .weekly-grid{min-width:930px}
+#marketSizeWeekly .cv{height:300px}
+#marketSizeWeekly table{table-layout:fixed}
+#marketSizeWeekly th,#marketSizeWeekly td{position:static;text-align:center;padding:7px 2px;cursor:default}
+#marketSizeWeekly th:first-child{width:112px;text-align:left;padding-left:8px}
+#marketSizeWeekly .sub{font-size:12px}
 .g4{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
 .g3{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
 .g2{grid-template-columns:repeat(auto-fit,minmax(340px,1fr))}
@@ -364,6 +372,17 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
             <th scope="col">20일 대금 변화율</th><th scope="col">20일 지수 등락률</th></tr></thead>
           <tbody id="marketSizeRows"></tbody>
         </table></div>
+        <section id="marketSizeWeekly" hidden aria-labelledby="marketSizeWeeklyTitle">
+          <h3 id="marketSizeWeeklyTitle">시장 규모별 주간 거래대금 배수</h3>
+          <div class="sub" id="marketSizeWeeklyMeta"></div>
+          <div class="tw"><div class="weekly-grid">
+            <div class="cv"><canvas id="marketSizeWeeklyChart" role="img" aria-label="최근 9주 규모별 일평균 거래대금 배수"></canvas></div>
+            <table aria-labelledby="marketSizeWeeklyTitle">
+              <thead id="marketSizeWeeklyHead"></thead>
+              <tbody id="marketSizeWeeklyRows"></tbody>
+            </table>
+          </div></div>
+        </section>
       </div>
       <details class="crit"><summary>계산 기준</summary>
         <p>각 점의 가로축은 해당 구간의 일평균 거래대금을 그보다 앞선 같은 길이의 구간과 비교한 변화율입니다. 세로축은 해당 구간 마지막 거래일 종가를 구간 시작 직전 거래일 종가와 비교한 등락률입니다. 화살표는 직전과 최근 두 구간의 위치를 연결합니다. 두 지도는 각각 표시 범위를 맞춥니다.</p>
@@ -849,7 +868,7 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
 
 <script src="stock-link.js?v=3"></script>
 <script src="active-etf-view.js?v=3"></script>
-<script src="market-size-view.js?v=3"></script>
+<script src="market-size-view.js?v=4"></script>
 <script src="sector-groups.js?v=4"></script>
 <script src="industry-groups.js?v=2"></script>
 <script src="sector-rank-history.js?v=26"></script>

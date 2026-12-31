@@ -107,6 +107,53 @@ function createMarketSizeView({loadScript, mk, css, fP, fN}) {
     const max=Math.max(min,...windows.flatMap(window=>window.points.map(point=>Math.abs(point[key]))))*1.13;
     return Math.ceil(max/step)*step;
   }
+  function drawWeekly(weekly, points){
+    const panel=document.querySelector("#marketSizeWeekly");
+    panel.hidden=!weekly;
+    if(!weekly)return;
+    const {baseStart,baseEnd,base,weeks}=weekly;
+    const short=day=>day.slice(5).replace("-","/");
+    const labels=weeks.map(w=>short(w.start)+"~"+short(w.end));
+    const amount=value=>fN(value/1e8,0)+"억원";
+    const ratio=(week,code)=>week.amounts[code]/base[code];
+    document.querySelector("#marketSizeWeeklyMeta").textContent=
+      `최근 9주 · 주별 일평균 거래대금 ÷ ${baseStart}~${baseEnd} 20거래일 평균 · 1배 초과는 빨강, 미만은 파랑 · 키움`;
+    document.querySelector("#marketSizeWeeklyHead").innerHTML="<tr><th scope='col'>지수 / 배수</th>"+
+      weeks.map((w,i)=>`<th scope="col">${labels[i]}<br><span class="sub">${w.count}거래일</span></th>`).join("")+"</tr>";
+    document.querySelector("#marketSizeWeeklyRows").innerHTML=points.map(({code,name})=>{
+      const cells=weeks.map(w=>{
+        const value=ratio(w,code);
+        const tint=value>1?"220,64,77":"60,125,220";
+        const opacity=Math.min(.43,Math.abs(value-1)*.48);
+        return `<td style="background:rgba(${tint},${opacity})" title="주간 일평균 ${amount(w.amounts[code])} · 기준 ${amount(base[code])}">${fN(value,2)}</td>`;
+      }).join("");
+      return `<tr><th scope="row"><span class="market-size-key" style="background:${colors[code]}">${numbers[code]}</span> ${name}</th>${cells}</tr>`;
+    }).join("");
+    const datasets=points.map(({code,name})=>({
+      label:name,backgroundColor:colors[code],data:weeks.map(w=>ratio(w,code))
+    }));
+    mk("marketSizeWeeklyChart",{
+      type:"bar",data:{labels,datasets},
+      options:{
+        responsive:true,maintainAspectRatio:false,animation:false,
+        interaction:{mode:"index",intersect:false},
+        scales:{
+          x:{grid:{display:false},ticks:{color:css("--muted"),maxRotation:0}},
+          y:{beginAtZero:true,suggestedMax:1.5,afterFit:axis=>{axis.width=112},
+            ticks:{color:css("--muted"),callback:v=>v+"배"},
+            grid:{color:ctx=>ctx.tick.value===1?css("--muted"):css("--line"),
+              lineWidth:ctx=>ctx.tick.value===1?2:1}}
+        },
+        plugins:{
+          legend:{labels:{color:css("--fg"),boxWidth:12,boxHeight:12}},
+          tooltip:{callbacks:{label:({datasetIndex,dataIndex,raw})=>{
+            const {name,code}=points[datasetIndex];
+            return `${name}  ${fN(raw,2)}배 · ${amount(weeks[dataIndex].amounts[code])} ÷ ${amount(base[code])}`;
+          }}}
+        }
+      }
+    });
+  }
   function draw(){
     let {date,src}=latest;
     const requested=date;
@@ -171,6 +218,7 @@ function createMarketSizeView({loadScript, mk, css, fP, fN}) {
           }}}},
       });
     });
+    drawWeekly(data[date].weekly,windows[0].points);
     table.innerHTML=windows[0].points.map(point=>`<tr>
       <th scope="row" class="l"><span class="market-size-key" style="background:${colors[point.code]}">${numbers[point.code]}</span> ${point.name}</th>
       ${windows.map((window,i)=>{
