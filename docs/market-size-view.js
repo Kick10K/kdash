@@ -108,7 +108,8 @@ function createMarketSizeView({loadScript, mk, css, fP, fN}) {
     return Math.ceil(max/step)*step;
   }
   function draw(){
-    const {date,src}=latest;
+    let {date,src}=latest;
+    const requested=date;
     const data=window.KD_MARKET_SIZE_MAP;
     if(src==="data/"&&!data){
       charts.hidden=true;
@@ -122,6 +123,9 @@ function createMarketSizeView({loadScript, mk, css, fP, fN}) {
       });
       return;
     }
+    if(src==="data/" && data){
+      date=Object.keys(data).filter(day=>day<=requested && periods.every(p=>data[day][p])).sort().pop() || requested;
+    }
     const windows=src==="data/"?periods.map(period=>data?.[date]?.[period]):[];
     if(windows.length!==periods.length||windows.some(window=>!window)){
       charts.hidden=true;
@@ -129,9 +133,10 @@ function createMarketSizeView({loadScript, mk, css, fP, fN}) {
       return;
     }
     charts.hidden=false;
-    meta.textContent=`${date} 장 마감 · 한국거래소 규모별 지수`;
+    meta.textContent=`${date} 장 마감 · 한국거래소 규모별 지수`
+      + (date===requested?"":` · ${requested} 자료 미수집, 최근 비교 가능일 표시`);
     const priorWindows=windows.map((window,i)=>{
-      const prior=data?.[window.previousEnd]?.[periods[i]];
+      const prior=window.prior ?? data?.[window.previousEnd]?.[periods[i]];
       return prior?.start===window.previousStart?prior:null;
     });
     periods.forEach((period,i)=>{

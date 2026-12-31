@@ -44,7 +44,7 @@ def update_market_size_map(dates: list[str]) -> None:
     if output.exists():
         saved = json.loads(output.read_text(encoding="utf-8").removeprefix(PREFIX).rstrip(";\n"))
     missing = {day for day in dates if any(str(size) not in saved.get(day, {}) for size in PERIODS)}
-    targets = sorted(set(dates[-5:]) | missing)
+    targets = sorted(missing or {dates[-1]})
     start = (date.fromisoformat(targets[0]) - timedelta(days=90)).strftime("%Y%m%d")
     end = targets[-1].replace("-", "")
     series = {}
@@ -60,6 +60,10 @@ def update_market_size_map(dates: list[str]) -> None:
         windows = {str(size): point for size in PERIODS
                    if (point := _measure(series, calendar, positions[day], size)) is not None}
         if windows:
+            for size, window in windows.items():
+                prior = _measure(series, calendar, positions[day] - int(size), int(size))
+                if prior:
+                    window["prior"] = prior
             saved[day] = {**saved.get(day, {}), **windows}
 
     if not saved:

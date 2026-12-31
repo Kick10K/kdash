@@ -131,9 +131,14 @@ def sectors(market):
 
 def index_code(code, label):
     if code[:2] in ("10", "20") and code[-2:] in ("02", "03", "04"):
+        # Kiwoom lists the KOSDAQ size indices under their KRX index names.
         market = "0" if code.startswith("10") else "1"
-        candidate = market + code[-2:]
-        if not any(row["code"] == candidate and label.split()[-1] in row["name"] for row in sectors(market)):
+        candidate, name = {
+            "1002": ("002", "대형주"), "1003": ("003", "중형주"), "1004": ("004", "소형주"),
+            "2002": ("138", "KOSDAQ100"), "2003": ("139", "KOSDAQMID300"), "2004": ("140", "KOSDAQSMALL"),
+        }[code]
+        if not any(row["code"] == candidate and row["name"].replace(" ", "").upper() == name
+                   for row in sectors(market)):
             raise ValueError(f"키움 {label} 지수코드 미확인")
         return candidate
     names = [row["code"] for row in sectors("1")
