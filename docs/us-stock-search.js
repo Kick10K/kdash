@@ -121,7 +121,7 @@
     if (event.key === "Enter" && !event.isComposing) results.querySelector("button")?.click();
   };
   document.addEventListener("keydown", event => {
-    if (event.ctrlKey && event.shiftKey && !event.metaKey && !event.altKey && event.code === "KeyK" && !event.repeat) {
+    if (event.ctrlKey && event.shiftKey && !event.metaKey && !event.altKey && event.code === "KeyF" && !event.repeat) {
       event.preventDefault();
       open();
     }

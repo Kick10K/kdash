@@ -296,7 +296,7 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
       <button class="ib" id="latest" aria-label="최신 데이터 불러오기">최신 데이터</button>
     </div>
     <nav class="tabs" id="tabs" aria-label="한국 섹터 화면 바로가기">
-      <button class="ib" id="stockFind" aria-keyshortcuts="Control+Shift+K">종목 검색 ⌃⇧K</button>
+      <button class="ib" id="stockFind" aria-keyshortcuts="Control+Shift+F">종목 검색 ⌃⇧F</button>
       <a href="#sectorRanks">순위 변화</a><a href="#sectorTurnover">거래대금</a><a href="#sectorRotation">섹터 간 이동</a>
       <a href="#sectorJointFlow">동반 순매수·순매도</a><a href="#sectorLeadership">주도섹터</a><a href="#etfTrends">업종 ETF</a>
       <a href="#sector">순위·패턴</a><a href="#sectorTrends">섹터 추세</a><a href="#flow">기관 수급</a>
@@ -2378,7 +2378,7 @@ async function searchStock(){
 }
 $("#stockFind").onclick=searchStock;
 document.addEventListener("keydown",e=>{
-  if(koreaView==="sector"&&e.ctrlKey&&e.shiftKey&&!e.metaKey&&!e.altKey&&e.code==="KeyK"&&!e.repeat){
+  if(koreaView==="sector"&&e.ctrlKey&&e.shiftKey&&!e.metaKey&&!e.altKey&&e.code==="KeyF"&&!e.repeat){
     e.preventDefault();
     if(finder.open)finder.close();else searchStock();
   }
