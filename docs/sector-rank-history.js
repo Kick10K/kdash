@@ -431,6 +431,15 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, e
     },
   };
 
+  function rateChange(current, previous) {
+    if (!Number.isFinite(current) || !Number.isFinite(previous)) return "";
+    const delta = Number((current - previous).toFixed(2));
+    const direction = delta > 0 ? "rise" : delta < 0 ? "fall" : "flat";
+    const label = "(" + fP(delta).replace("%", "%p") + ")";
+    return '<small class="rank-monthly-rate rank-change-' + direction +
+      '" aria-label="직전 열 대비 ' + esc(label) + '">' + esc(label) + '</small>';
+  }
+
   function renderSelection(summary = moves()) {
     const maxRank = Math.max(...columns.map(column => column.ranked.length));
     get("Selections").innerHTML = [...selected].map(([name]) =>
@@ -451,17 +460,20 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, e
       }).join("") +
       '</tr></thead><tbody>' + Array.from({length: maxRank}, (_, i) =>
         '<tr' + (i < 5 ? ' class="rank-top"' : '') + '><th scope="row">' + (i + 1) + '위</th>' +
-        columns.map(column => {
+        columns.map((column, index) => {
           const row = column.ranked[i];
           if (!row) return "<td>–</td>";
           const active = inspected?.day === column.day && inspected.name === row.name;
           const rate = periodMode ? fP(row.periodReturn) : etfHoldings ? fP(row.excess).replace("%", "%p") : "";
           const ticker = row.ticker ? '<small class="rank-monthly-rate">' + esc(row.ticker) + '</small>' : "";
           const value = rate ? '<small class="rank-monthly-rate">' + esc(rate) + '</small>' : "";
+          const previous = columns[index - 1]?.lookup.get(row.name);
+          const change = periodMode ? rateChange(row.periodReturn, previous?.periodReturn)
+            : etfHoldings ? rateChange(row.excess, previous?.excess) : "";
           return '<td' + colorStyle(row.name) + '><button type="button" data-sector="' + esc(row.name) +
             '" data-day="' + column.day + '" aria-pressed="' + active + '" aria-label="' +
             esc(column.day + " " + row.rank + "위 " + row.name + (rate ? " " + rate : "")) + '">' +
-            esc(row.name) + ticker + value + '</button></td>';
+            esc(row.name) + ticker + value + change + '</button></td>';
         }).join("") + '</tr>'
       ).join("") + '</tbody>';
     get("ChartFrame").hidden = !window.Chart || !selected.size || columns.length < 2;

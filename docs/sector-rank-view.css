@@ -42,6 +42,9 @@
 #sectorRanksTable button:focus-visible{outline-offset:-2px}
 .rank-week-label{display:block;color:var(--accent);font-size:10px;font-weight:700}
 .rank-monthly-rate{display:block;color:var(--muted);font-size:10.5px}
+.rank-change-rise,.rank-change-fall,.rank-change-flat{white-space:nowrap;font-weight:600}
+.rank-change-rise{color:var(--up,#d42f2f)}
+.rank-change-fall{color:var(--down,#1e66c9)}
 #sectorRanksDetailRow:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;margin:6px 0 9px}
 #sectorRanksDetailRow{font-size:12px}
 #sectorRanksMembersOpen{padding-block:4px}
