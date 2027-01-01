@@ -143,7 +143,7 @@ function createSectorTurnoverView({loadScript, fN, esc, stockLink, etf = false})
       '<th scope="col">기준일 대금</th><th scope="col">직전 20일 평균</th><th scope="col">기준일 배율</th>' +
       (etf ? "" : '<th scope="col">시장 비중 <small>직전 20일 평균</small></th>') + '</tr></thead><tbody>' +
       rows.map(({name, count, points, latest, share, pastShare}) =>
-        '<tr><th scope="row" class="l">' + (membersDialog
+        '<tr><th scope="row" class="l"' + (etf ? ' data-ticker="' + esc(name.split(" · ").at(-1)) + '"' : "") + '>' + (membersDialog
           ? '<button type="button" class="turnover-members-link" data-turnover-sector="' + esc(name) +
             '" aria-haspopup="dialog" aria-controls="sectorTurnoverMembers">' + esc(name) + '</button>'
           : esc(name)) + (etf ? "" : ' <small>' + fN(count) + '</small>') + '</th>' +

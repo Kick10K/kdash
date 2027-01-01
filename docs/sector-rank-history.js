@@ -471,7 +471,7 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, e
           const change = periodMode ? rateChange(row.periodReturn, previous?.periodReturn)
             : etfHoldings ? rateChange(row.excess, previous?.excess) : "";
           return '<td' + colorStyle(row.name) + '><button type="button" data-sector="' + esc(row.name) +
-            '" data-day="' + column.day + '" aria-pressed="' + active + '" aria-label="' +
+            '" data-ticker="' + esc(row.ticker || "") + '" data-day="' + column.day + '" aria-pressed="' + active + '" aria-label="' +
             esc(column.day + " " + row.rank + "위 " + row.name + (rate ? " " + rate : "")) + '">' +
             esc(row.name) + ticker + value + change + '</button></td>';
         }).join("") + '</tr>'

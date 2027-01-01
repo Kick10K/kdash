@@ -158,6 +158,18 @@ td:nth-child(2),td:nth-child(3){white-space:nowrap}
 }
 
 .us-section-links{display:flex;flex-wrap:wrap;gap:6px 16px;margin-bottom:16px}
+#usStockFind{margin-left:auto;white-space:nowrap}
+#usStockFinder{width:min(480px,94vw);color:var(--fg);max-height:80dvh}
+#usStockFinder::backdrop{background:#0c162866}
+#usStockQuery{width:100%;border:1px solid var(--line);border-radius:7px;padding:10px;background:var(--panel2);color:var(--fg);font:inherit}
+#usStockResults{display:grid;gap:5px;max-height:50dvh;overflow:auto}
+#usStockResults button{text-align:left;overflow-wrap:anywhere}
+#usStockResults button:hover,#usStockFunds button:hover{background:var(--accent-soft)}
+#usStockMatches{margin-bottom:16px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+#usStockClear{margin-left:8px}
+#usStockFunds{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+#usStockFunds small{display:block;color:var(--muted)}
+#weekly-holdings .us-stock-hit td{background:#ffe27f;color:#392600}
 #sectorRanks,#sectorTurnover,#weekly{scroll-margin-top:90px}
 #sectorRanks,#sectorTurnover{margin-bottom:24px}
 :is(#sectorRanks,#sectorTurnover) .sh{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:6px 12px;margin-bottom:10px}

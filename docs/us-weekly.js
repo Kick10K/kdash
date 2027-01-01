@@ -40,6 +40,7 @@
   const ageLabel = age => `${age.lowerBound ? "최소 " : ""}${age.days}거래일차`;
 
   function loadHoldings() {
+    if (window.KD_WEEKLY_HOLDINGS) return Promise.resolve(window.KD_WEEKLY_HOLDINGS);
     if (!holdingsLoad) {
       holdingsLoad = new Promise((resolve, reject) => {
         const script = node("script");
@@ -57,6 +58,7 @@
 
   function renderHoldings() {
     const {positions} = holdingsBook;
+    const match = positions.findIndex(isStockMatch);
     const shown = allHoldings ? positions : positions.slice(0, holdingsLimit);
     const rows = shown.map(([name, ticker, weight]) => {
       const row = node("tr"), security = node("td");
@@ -68,6 +70,10 @@
     find("holdings-rows").replaceChildren(...rows);
     holdingsTable.scrollTop = 0;
     holdingsTable.hidden = false;
+    if (match >= 0 && rows[match]) {
+      rows[match].classList.add("us-stock-hit");
+      holdingsTable.scrollTop = rows[match].getBoundingClientRect().top - holdingsTable.getBoundingClientRect().top - 32;
+    }
     holdingsMore.hidden = positions.length <= holdingsLimit;
     holdingsMore.textContent = allHoldings ? "상위 10개만" : `전체 ${positions.length}개 보기`;
     holdingsMore.setAttribute("aria-expanded", String(allHoldings));
@@ -101,8 +107,30 @@
       holdingsEtfiq.href = etfiq;
       holdingsEtfiq.hidden = false;
     }
+    allHoldings = positions.findIndex(isStockMatch) >= holdingsLimit;
     renderHoldings();
   }
+
+  function isStockMatch([name, ticker]) {
+    return (ticker || name) === holdingsPanel.dataset.stock;
+  }
+
+  function openStockFund(ticker) {
+    if (!snapshot) return;
+    const representative = snapshot.funds.find(f => f.ticker === ticker || f.alternatives?.some(a => a.ticker === ticker));
+    if (!representative) return;
+    const fund = representative.ticker === ticker ? representative : representative.alternatives.find(a => a.ticker === ticker);
+    parent.value = "";
+    collapsed.clear();
+    for (const input of find("screen").querySelectorAll("fieldset input")) input.checked = false;
+    setLevel(["sector", "benchmark"].includes(representative.level) ? "sector" : "industry");
+    showFund(representative, fund);
+    showHoldings(fund);
+    const button = find("rows").querySelector(`[data-ticker="${CSS.escape(representative.ticker)}"]`);
+    button?.scrollIntoView({block:"center"});
+    button?.focus({preventScroll:true});
+  }
+  document.addEventListener("us-stock-fund", event => openStockFund(event.detail));
 
   holdingsMore.addEventListener("click", () => {
     allHoldings = !allHoldings;
