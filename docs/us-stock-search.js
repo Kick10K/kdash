@@ -50,7 +50,8 @@
     dialog.close();
     holdings.dataset.stock = stock.ticker || stock.name;
     const funds = stock.funds.sort((a,b) => b.weight-a.weight);
-    byId("usStockName").textContent = [stock.name, stock.ticker, funds.length+"개 ETF"].filter(Boolean).join(" · ");
+    byId("usStockName").replaceChildren(usQuoteLink([stock.name, stock.ticker].filter(Boolean).join(" · "), stock.ticker),
+      " · " + funds.length + "개 ETF");
     const selectors = funds.map(({fund}) => `[data-ticker="${CSS.escape(fund)}"]`);
     highlights.textContent = selectors.join(",") +
       "{background:#ffe27f!important;color:#392600!important;border-radius:4px}" +
@@ -84,8 +85,10 @@
     hits.sort((a,b) => score(b)-score(a) || b.funds.length-a.funds.length);
     status.textContent = hits.length ? `${hits.length}개 종목` : "검색 결과가 없습니다.";
     for (const stock of hits.slice(0,50)) {
-      const label = [stock.ticker, stock.name, stock.funds.length+"개 ETF"].filter(Boolean).join(" · ");
-      results.append(button(label, () => choose(stock)));
+      const row = document.createElement("div");
+      const label = [stock.ticker, stock.name].filter(Boolean).join(" · ");
+      row.append(usQuoteLink(label, stock.ticker), button(stock.funds.length+"개 ETF 보기", () => choose(stock)));
+      results.append(row);
     }
   }
 
@@ -115,7 +118,7 @@
   byId("usStockClear").onclick = clear;
   query.oninput = search;
   query.onkeydown = event => {
-    if (event.key === "Enter" && !event.isComposing) results.firstElementChild?.click();
+    if (event.key === "Enter" && !event.isComposing) results.querySelector("button")?.click();
   };
   document.addEventListener("keydown", event => {
     if (event.ctrlKey && event.shiftKey && !event.metaKey && !event.altKey && event.code === "KeyK" && !event.repeat) {

@@ -58,8 +58,8 @@ function createSectorRankHistory({loadScript, mk, css, fP, fN, esc, stockLink, e
         if (!fund?.positions?.length) throw new Error("Missing ETF holdings");
         meta.textContent = [fund.date, fund.source, fund.positions.length + "개 공개 보유 항목"].filter(Boolean).join(" · ");
         body.innerHTML = [...fund.positions].sort((a, b) => b[2] - a[2]).map(([label, code, weight], i) =>
-          '<tr><td class="c">' + (i + 1) + '</td><td class="l">' + esc(label) +
-          (code ? '<div class="code">' + esc(code) + '</div>' : '') +
+          '<tr><td class="c">' + (i + 1) + '</td><td class="l">' + stockLink(label, code) +
+          (code ? '<div class="code">' + stockLink(code, code) + '</div>' : '') +
           '</td><td><strong>' + fP(weight, 2, false) + '</strong></td></tr>'
         ).join("");
         return;

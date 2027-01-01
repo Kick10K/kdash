@@ -163,6 +163,10 @@ td:nth-child(2),td:nth-child(3){white-space:nowrap}
 #usStockFinder::backdrop{background:#0c162866}
 #usStockQuery{width:100%;border:1px solid var(--line);border-radius:7px;padding:10px;background:var(--panel2);color:var(--fg);font:inherit}
 #usStockResults{display:grid;gap:5px;max-height:50dvh;overflow:auto}
+#usStockResults>div{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid var(--line)}
+#usStockResults a{overflow-wrap:anywhere}
+#usStockResults button{flex-shrink:0}
+#weekly-holdings .us-stock-hit a{color:inherit}
 #usStockResults button{text-align:left;overflow-wrap:anywhere}
 #usStockResults button:hover,#usStockFunds button:hover{background:var(--accent-soft)}
 #usStockMatches{margin-bottom:16px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}

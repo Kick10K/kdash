@@ -62,8 +62,12 @@
     const shown = allHoldings ? positions : positions.slice(0, holdingsLimit);
     const rows = shown.map(([name, ticker, weight]) => {
       const row = node("tr"), security = node("td");
-      security.append(node("span", name));
-      if (ticker) security.append(node("div", ticker, "muted"));
+      security.append(usQuoteLink(name, ticker));
+      if (ticker) {
+        const code = node("div", null, "muted");
+        code.append(usQuoteLink(ticker, ticker));
+        security.append(code);
+      }
       row.append(security, node("td", `${weightFormat.format(weight)}%`));
       return row;
     });

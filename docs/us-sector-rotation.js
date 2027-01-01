@@ -1,5 +1,17 @@
 "use strict";
 
+function usQuoteLink(name, ticker) {
+  const link = document.createElement(ticker ? "a" : "span");
+  link.textContent = name;
+  if (ticker) {
+    link.href = "https://finance.yahoo.com/quote/" + encodeURIComponent(ticker) + "/";
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.title = ticker + " · Yahoo Finance 새 탭에서 열기";
+  }
+  return link;
+}
+
 (() => {
   const source = "data/us-weekly/";
   const version = Math.floor(Date.now() / 3600000);
@@ -37,7 +49,8 @@
     if (!window.KD_WEEKLY_HOLDINGS) await loadScript(source + "holdings.js");
     return window.KD_WEEKLY_HOLDINGS?.[ticker];
   }
-  const rank = createSectorRankHistory({loadScript, mk, css, fP, fN, esc, etfHoldings});
+  const stockLink = (name, ticker) => usQuoteLink(name, ticker).outerHTML;
+  const rank = createSectorRankHistory({loadScript, mk, css, fP, fN, esc, etfHoldings, stockLink});
   const turnover = createSectorTurnoverView({loadScript, fN, esc, etf: true});
   loadScript(source + "sector-ranks-series.js").then(() => {
     const date = Object.keys(window.KD_SECTOR_RANKS).at(-1);
