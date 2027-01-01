@@ -406,6 +406,12 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
     <section class="panel" id="marketBreadth" aria-labelledby="marketBreadthTitle" style="margin-top:12px">
       <div class="sh">
         <div><h3 id="marketBreadthTitle">시장 브레스</h3><div class="sub" id="marketBreadthMeta" role="status"></div></div>
+        <div class="seg" id="marketBreadthRange" role="group" aria-label="시장 브레스 조회 기간">
+          <button type="button" data-months="6" class="on" aria-pressed="true">6M</button>
+          <button type="button" data-months="12" aria-pressed="false">12M</button>
+          <button type="button" data-months="36" aria-pressed="false">3Y</button>
+          <button type="button" data-months="60" aria-pressed="false">5Y</button>
+        </div>
         <div class="chips" id="marketBreadthCounts"></div>
       </div>
       <div class="cv tall" id="marketBreadthFrame" hidden><canvas id="marketBreadthChart" role="img" aria-label="코스피·코스닥의 20거래일 이동평균선 위 종목 비율 추이"></canvas></div>
@@ -1153,6 +1159,23 @@ function trendChart(id,dates,datasets,unit,beginAtZero=false){
 
 /* ===== 시장 브레스 ===== */
 let marketBreadthLoad;
+let marketBreadthMonths=6;
+$("#marketBreadthRange").addEventListener("click",event=>{
+  const button=event.target.closest("button[data-months]");
+  if(!button||!st.D)return;
+  marketBreadthMonths=Number(button.dataset.months);
+  for(const item of $("#marketBreadthRange").children){
+    item.classList.toggle("on",item===button);
+    item.setAttribute("aria-pressed",String(item===button));
+  }
+  renderMarketBreadth();
+});
+function breadthStart(day,months){
+  const end=new Date(day);
+  const year=end.getUTCFullYear(),month=end.getUTCMonth()-months;
+  const last=new Date(Date.UTC(year,month+1,0)).getUTCDate();
+  return new Date(Date.UTC(year,month,Math.min(end.getUTCDate(),last))).toISOString().slice(0,10);
+}
 const breadthPercent=pair=>pair?.[1]?pair[0]/pair[1]*100:null;
 function breadthSignal(pair,before,market=false){
   const value=breadthPercent(pair),previous=breadthPercent(before);
@@ -1203,9 +1226,8 @@ function renderMarketBreadth(){
     meta.textContent=`${st.date} 기준 시장 브레스 자료가 없습니다.`;
     return;
   }
-  const dates=st.D.market.tv.d;
-  const start=dates.findIndex(date=>data.days[date]);
-  const labels=start<0?[st.date]:dates.slice(start);
+  const start=breadthStart(st.date,marketBreadthMonths);
+  const labels=Object.keys(data.days).filter(date=>date>=start&&date<=st.date);
   const markets=[["KS","코스피","--accent"],["KQ","코스닥","--warn"]];
   const countLabel=pair=>pair?.[1]?` (${fN(pair[0])}/${fN(pair[1])}종목)`:"";
   meta.textContent=`${labels[0]} ~ ${st.date} · ${data.window}거래일 이동평균선 위 종목 비율`;
@@ -1218,7 +1240,12 @@ function renderMarketBreadth(){
       return `${item.dataset.label} ${fP(breadthPercent(pair),1,false)}${countLabel(pair)}`;
     }}},
   }});
-  options.scales.x.ticks.callback=function(value){return this.getLabelForValue(value).slice(5)};
+  options.scales.x.ticks.callback=function(value){
+    const day=this.getLabelForValue(value);
+    return marketBreadthMonths===6?day.slice(5):day.slice(2).replaceAll("-",".");
+  };
+  options.scales.x.ticks.maxTicksLimit=marketBreadthMonths>12?9:7;
+  options.interaction={mode:"index",intersect:false};
   Object.assign(options.scales.y,{min:0,max:100});
   Object.assign(options.scales.y.ticks,{stepSize:25,callback:value=>value+"%"});
   mk("marketBreadthChart",{type:"line",data:{labels,datasets:[
