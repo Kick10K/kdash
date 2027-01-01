@@ -257,7 +257,10 @@ span.rotation-label{cursor:default}
 .institution-side th:nth-child(3){width:76px}
 .institution-side th:nth-child(4){width:75px}
 .institution-side th:last-child{width:58px}
-.institution-side td:nth-child(2) .nm{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.institution-side td:nth-child(2) .nm{display:flex;align-items:baseline;gap:5px;white-space:nowrap}
+.institution-side .nm>a,.institution-side .rank-sector{overflow:hidden;text-overflow:ellipsis}
+.institution-side .nm>a{flex-shrink:0;max-width:55%}
+.institution-side .rank-sector{font-weight:400;font-size:11px;color:var(--muted)}
 .institution-side td:last-child{font-size:11px}
 .institution-side tr:is(.hi2,.hi3,.lo2,.lo3) td:not(:nth-child(2)){background:var(--panel)}
 .institution-side .scroll-y{max-height:none}
@@ -2065,7 +2068,8 @@ function renderInstitutionTables(){
         const streak=streaks[k]?.[r.t];
         const days=typeof streak==="number"?`${streak}일`:streak?`${parseInt(streak,10)}일 이상`:"–";
         return `<tr class="${count>=2?(buy?"hi":"lo")+count:""}"><td class="c mut">${i+1}</td>
-          <td class="l"><span class="nm">${stockLink(r.n,r.t,[r.n,r.t,r.sec].filter(Boolean).join(" · "))}</span></td>
+          <td class="l"><span class="nm">${stockLink(r.n,r.t,[r.n,r.t,r.sec].filter(Boolean).join(" · "))}
+            ${r.sec?`<span class="rank-sector" title="${esc(r.sec)}">${esc(r.sec)}</span>`:""}</span></td>
           <td class="${tone}"><b>${fP(sign*r.s,2,false)}</b></td><td>${fN(sign*r.amt/100,1)}</td><td title="${word} 연속 거래일수">${days}</td></tr>`;
       }).join("")||'<tr><td class="empty" colspan="5">해당 종목 없음</td></tr>'}</tbody>
       </table></div></div>`;
