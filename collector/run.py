@@ -177,6 +177,10 @@ def main():
         from institution_streaks import write_institution_streaks
 
         write_institution_streaks()
+        if not a.sample:
+            from joint_history import update_joint_history
+
+            update_joint_history(todo)
         print(f"[계산] {len(todo)}일 · {time.time() - t0:.0f}초")
         if not (a.sample or a.funds_only):
             try:

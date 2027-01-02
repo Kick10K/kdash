@@ -184,6 +184,11 @@ details.crit summary{cursor:pointer;font-weight:600}
 .sector-joint-flow .tw{max-height:310px;overflow:auto}
 .sector-joint-flow th,.sector-joint-flow td{padding:6px 8px}
 .sector-joint-flow tbody th{position:static;background:transparent;color:var(--fg)}
+#sectorJointRows tr:has([aria-expanded="true"]){background:var(--accent-soft)}
+#sectorJointRows .joint-days{font-size:11px;color:var(--muted);margin-left:6px}
+#sectorJointDetail .sparkline{width:110px;height:26px;margin-left:8px}
+#sectorJointDetail .joint-price{display:inline-block;vertical-align:middle}
+#sectorJointDetail .joint-price .code{font-size:11px}
 .sector-joint-flow label{display:inline-flex;align-items:center;gap:5px;font-size:12px;white-space:nowrap}
 .sector-card{width:100%;text-align:left;cursor:pointer}
 .sector-card:hover,.sector-card[aria-expanded="true"]{border-color:var(--accent)}
@@ -672,7 +677,7 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
       </div>
       <div class="sub" id="sectorJointMeta" role="status"></div>
       <div class="tw" id="sectorJointResults" hidden><table aria-labelledby="sectorJointFlowTitle">
-        <thead><tr><th scope="col" class="l">섹터</th><th scope="col">외국인</th><th scope="col">기관 전체</th><th scope="col">구분</th></tr></thead>
+        <thead><tr><th scope="col" class="l">섹터</th><th scope="col">외국인</th><th scope="col">기관 전체</th><th scope="col">구분</th><th scope="col" id="jointStreakTitle">동반 연속</th></tr></thead>
         <tbody id="sectorJointRows"></tbody></table></div>
       <section class="rotation-detail" id="sectorJointDetail" aria-labelledby="sectorJointDetailTitle" hidden>
         <div class="sh">
@@ -692,7 +697,8 @@ textarea.out{width:100%;height:120px;font-family:var(--mono);font-size:12px;bord
       </div>
       <div class="chips" id="bubCls" style="margin-bottom:8px"></div>
       <div class="cv" style="height:420px"><canvas id="bubChart"></canvas></div>
-      <div class="muted-note">가로: 기간 내 출현일수(사모·연기금·투신 순매수 상위20에 섹터 종목이 등장한 날) · 세로: 출현일 대표종목 3기관 합산강도 평균(%) · 원 크기: 현재 상승확산 · <b>점을 누르면 아래에 종목이 나옵니다</b></div>
+      <div class="chips" id="bubNearby" hidden></div>
+      <div class="muted-note">겹친 점을 누르면 해당 섹터 목록이 표시됩니다. 가로: 기간 내 출현일수(사모·연기금·투신 순매수 상위20에 섹터 종목이 등장한 날) · 세로: 출현일 대표종목 3기관 합산강도 평균(%) · 원 크기: 현재 상승확산 · <b>점을 누르면 아래에 종목이 나옵니다</b></div>
       <div id="bubDetail" style="margin-top:12px"></div>
     </section>
 
@@ -1505,14 +1511,47 @@ function sectorJointRows(foreign,institution,level,sign){
 }
 const sectorJointDetail=$("#sectorJointDetail");
 const sectorJointDetailTitle=$("#sectorJointDetailTitle");
+let jointFlowLoad;
+const jointPriceLoads=new Map();
+function jointRuns(date,market,level,sign){
+  const history=window.KD_JOINT_FLOWS?.days;
+  const runs=new Map();
+  const source=history?.[date]?.source;
+  if(!source)return runs;
+  const dates=st.dates.slice(0,st.dates.indexOf(date)+1).reverse();
+  let length=0;
+  for(const day of dates){
+    const entry=history[day];
+    if(!entry||entry.source!==source||!entry[market])break;
+    const sums=new Map();
+    for(const [leaf,pair] of Object.entries(entry[market])){
+      const name=rotationParent(leaf,level);
+      if(!sums.has(name))sums.set(name,[0,0]);
+      const total=sums.get(name);
+      total[0]+=pair[0];total[1]+=pair[1];
+    }
+    for(const [name,pair] of sums){
+      if(!length)runs.set(name,[0,0]);
+      const run=runs.get(name);
+      if(!run)continue;
+      for(let i=0;i<2;i++)if(run[i]===length&&sign*Math.round(pair[i]*1000)>0)run[i]++;
+    }
+    length++;
+  }
+  const label=n=>n?((n===length?"≥":"")+n+"일"):"–";
+  for(const [name,[foreign,institution]] of runs){
+    runs.set(name,[label(foreign),label(institution),label(Math.min(foreign,institution))]);
+  }
+  return runs;
+}
 let sectorJointSelection=null;
 function closeSectorJointDetail(){
   sectorJointSelection?.button.setAttribute("aria-expanded","false");
   sectorJointSelection=null;
   sectorJointDetail.hidden=true;
 }
-function sectorJointNetCell(amount){
-  return `<td class="${cls(amount)}">${amount>=.5?"+":""}${rotationAmount(amount,2)}</td>`;
+function sectorJointNetCell(amount,days){
+  return `<td class="${cls(amount)}">${amount>=.5?"+":""}${rotationAmount(amount,2)}${days?`<span class="joint-days">${days==="–"?"":days}</span>`:""}</td>`;
 }
 function renderSectorJointFlow(){
   closeSectorJointDetail();
@@ -1528,21 +1567,39 @@ function renderSectorJointFlow(){
     return;
   }
   const sign=side==="buy"?1:-1;
+  if(st.src==="data/"&&!window.KD_JOINT_FLOWS&&!jointFlowLoad){
+    jointFlowLoad=loadScript(st.src+"joint-flows.js").then(()=>{
+      const runs=jointRuns(st.date,st.sectorJointMarket,st.sectorJointLevel,st.sectorJointSide==="buy"?1:-1);
+      for(const button of $("#sectorJointRows").querySelectorAll("button[data-joint-sector]")){
+        const run=runs.get(button.dataset.jointSector);
+        if(!run)continue;
+        const cells=button.closest("tr").cells;
+        for(let i=0;i<2;i++)cells[i+1].querySelector(".joint-days").textContent=run[i]==="–"?"":run[i];
+        cells[4].textContent=run[2];
+      }
+    }).catch(()=>{
+      jointFlowLoad=null;
+      $("#jointStreakTitle").textContent="연속 자료 없음";
+    });
+  }
+  const runs=jointRuns(st.date,market,level,sign);
+  $("#jointStreakTitle").textContent=(sign===1?"동반 매수":"동반 매도")+" 연속";
   const direction=side==="buy"?"순매수":"순매도";
   const all=sectorJointRows(foreign,institution,level,sign);
   const joint=all.filter(r=>r.participants===2);
   const includeSingle=$("#sectorJointIncludeSingle").checked;
   const rows=includeSingle?all:joint;
   const counts=`동반 ${direction} ${joint.length}개`+(includeSingle?` · 한쪽 ${all.length-joint.length}개`:"");
-  meta.textContent=scope+" · "+counts+(rows.length?" · 실제 수급(억원)":" · 조건에 맞는 섹터 없음");
+  meta.textContent=scope+" · "+counts+(rows.length?" · 실제 수급(억원) · 연속일수는 당일 기준, ≥는 동일 출처에서 확인된 최소 거래일":" · 조건에 맞는 섹터 없음");
   $("#sectorJointRows").innerHTML=rows.map(r=>{
+    const run=runs.get(r.sector)||[];
     const joint=r.participants===2;
     const label=joint?"동반":sign*r.foreign>0?"외국인":"기관";
     const chip=joint?(side==="buy"?"c-up":"etf-reverse"):"";
     return `<tr><th scope="row" class="l"><button type="button" class="rotation-link" data-joint-sector="${esc(r.sector)}"
       aria-controls="sectorJointDetail" aria-expanded="false">${esc(r.sector)}</button></th>
-      ${sectorJointNetCell(r.foreign)}${sectorJointNetCell(r.institution)}
-      <td><span class="chip ${chip}">${label} ${direction}</span></td></tr>`;
+      ${sectorJointNetCell(r.foreign,run[0]||"–")}${sectorJointNetCell(r.institution,run[1]||"–")}
+      <td><span class="chip ${chip}">${label} ${direction}</span></td><td><b>${run[2]||"–"}</b></td></tr>`;
   }).join("");
   results.hidden=!rows.length;
 }
@@ -1558,14 +1615,41 @@ $("#sectorJointRows").addEventListener("click",e=>{
   sectorJointDetailTitle.textContent=selection.sector+" 구성 종목";
   sectorJointDetail.hidden=false;
   renderSectorJointStocks(selection);
-  sectorJointDetailTitle.focus({preventScroll:true});
-  sectorJointDetail.scrollIntoView({block:"start"});
 });
 $("#sectorJointDetailClose").addEventListener("click",()=>{
   const button=sectorJointSelection?.button;
   closeSectorJointDetail();
-  button?.focus();
+  button?.focus({preventScroll:true});
 });
+async function renderJointPrices(date,selection){
+  const start=new Date(date);
+  start.setUTCDate(start.getUTCDate()-365);
+  const from=start.toISOString().slice(0,10);
+  const years=[...new Set([from.slice(0,4),date.slice(0,4)])];
+  const cells=$("#sectorJointDetailBody").querySelectorAll("[data-joint-price]");
+  try{
+    const data=await Promise.all(years.map(year=>{
+      if(!jointPriceLoads.has(year)){
+        jointPriceLoads.set(year,loadScript(st.src+"joint-prices-"+year+".js")
+          .then(()=>window["KD_JOINT_PRICES_"+year]).catch(error=>{jointPriceLoads.delete(year);throw error;}));
+      }
+      return jointPriceLoads.get(year);
+    }));
+    if(sectorJointSelection!==selection)return;
+    const days=data.flatMap(series=>Object.entries(series)).filter(([day])=>day>=from&&day<=date);
+    for(const cell of cells){
+      const ticker=cell.dataset.jointPrice;
+      const prices=days.filter(([,stocks])=>stocks[ticker]>0);
+      if(prices.length<2){cell.textContent=" –";continue;}
+      const values=prices.map(([,stocks])=>stocks[ticker]);
+      const low=Math.min(...values),high=Math.max(...values);
+      cell.innerHTML=stockSparkline(ticker,{from:prices[0][0],to:prices.at(-1)[0],n:values.length,
+        first:values[0],last:values.at(-1),y:values.map(value=>high===low?50:(high-value)*100/(high-low))});
+    }
+  }catch{
+    if(sectorJointSelection===selection)for(const cell of cells)cell.textContent=" –";
+  }
+}
 async function renderSectorJointStocks(selection){
   const {sector}=selection;
   const {sectorJointMarket:market,sectorJointPeriod:days,sectorJointLevel:level,sectorJointSide:side}=st;
@@ -1597,12 +1681,13 @@ async function renderSectorJointStocks(selection){
       .sort((a,b)=>sign*(b.combined-a.combined)||a.name.localeCompare(b.name,"ko"));
     const dateLabel=period.from===date?date:`${period.from}~${date}`;
     const order=side==="buy"?"큰 값부터":"작은 값부터";
-    body.innerHTML=`<div class="sub">${dateLabel} · ${stocks.length}종목 · 합계가 ${order} · 실제 수급(억원)</div>
+    body.innerHTML=`<div class="sub">${dateLabel} · ${stocks.length}종목 · 합계가 ${order} · 실제 수급(억원) · 차트는 조회일 기준 최근 365일 종가</div>
       <div class="tw scroll-y"><table aria-labelledby="sectorJointDetailTitle">
       <thead><tr><th scope="col" class="l">종목</th><th scope="col">외국인</th><th scope="col">기관 전체</th><th scope="col">합계</th></tr></thead>
-      <tbody>${stocks.map(r=>`<tr><th scope="row" class="l"><span class="nm">${stockLink(r.name,r.ticker)}</span>
-        <div class="code">${esc(r.ticker)}</div></th>${sectorJointNetCell(r.foreign)}
+      <tbody>${stocks.map(r=>`<tr><th scope="row" class="l"><span class="joint-price"><span class="nm">${stockLink(r.name,r.ticker)}</span>
+        <div class="code">${esc(r.ticker)}</div></span><span data-joint-price="${esc(r.ticker)}"></span></th>${sectorJointNetCell(r.foreign)}
         ${sectorJointNetCell(r.institution)}${sectorJointNetCell(r.combined)}</tr>`).join("")}</tbody></table></div>`;
+    renderJointPrices(date,selection);
   }catch(error){
     if(sectorJointSelection===selection)body.textContent="이 시장·기간의 종목별 수급을 불러오지 못했습니다.";
   }
@@ -1994,17 +2079,52 @@ function renderBubble(){
   const cnt={};B.points.forEach(p=>cnt[p.cls]=(cnt[p.cls]||0)+1);
   $("#bubCls").innerHTML=Object.keys(BCLS).map(k=>`<button class="chip" data-k="${k}" style="cursor:pointer;${st.bubOff.has(k)?"opacity:.4;":""}background:color-mix(in srgb,var(${BCLS[k]}) 18%,var(--panel));color:var(${BCLS[k]})">${k} ${cnt[k]||0}</button>`).join("");
   const pts=B.points.filter(p=>!st.bubOff.has(p.cls));
-  const labelPlugin={id:"lbl",afterDatasetsDraw(c){const ctx=c.ctx;ctx.save();ctx.font="600 11px "+css("--font");ctx.fillStyle=css("--fg");ctx.textAlign="center";
-    c.data.datasets.forEach((ds,di)=>c.getDatasetMeta(di).data.forEach((el,i)=>{const p=ds.data[i];ctx.fillStyle=p.sector===trackedStock?.sector?"#e29400":css("--fg");ctx.fillText(p.sector,el.x,el.y-(el.options.radius||6)-4)}));ctx.restore()}};
+  $("#bubNearby").hidden=true;
+  const labelPlugin={id:"lbl",afterDatasetsDraw(c){
+    const ctx=c.ctx,area=c.chartArea,boxes=[];
+    ctx.save();ctx.font="600 11px "+css("--font");ctx.textAlign="center";
+    const items=c.data.datasets.flatMap((ds,di)=>c.getDatasetMeta(di).data.map((el,i)=>({el,p:ds.data[i]})));
+    const priority=p=>p.sector===trackedStock?.sector?3:p.sector===st.bubSel?2:0;
+    items.sort((a,b)=>priority(b.p)-priority(a.p)||b.p.x-a.p.x||b.p.y-a.p.y);
+    for(const {p,el} of items){
+      const w=ctx.measureText(p.sector).width+10;
+      const x=Math.max(area.left+w/2,Math.min(el.x,area.right-w/2));
+      const y=el.y-p.r-5;
+      const box={left:x-w/2,right:x+w/2,top:y-15,bottom:y+2};
+      if(box.top<area.top||w>area.width||boxes.some(b=>box.left<b.right&&box.right>b.left&&box.top<b.bottom&&box.bottom>b.top))continue;
+      if(items.some(({el:e,p:q})=>e.x+q.r>box.left&&e.x-q.r<box.right&&e.y+q.r>box.top&&e.y-q.r<box.bottom))continue;
+      boxes.push(box);
+      ctx.fillStyle=p.sector===trackedStock?.sector?"#e29400":css("--fg");
+      ctx.fillText(p.sector,x,y);
+    }
+    ctx.restore();
+  }};
   const ds=Object.keys(BCLS).map(k=>({label:k,data:pts.filter(p=>p.cls===k).map(p=>({x:p.x,y:p.y,r:4+(p.size||0)/9,sector:p.sector})),
     backgroundColor:css(BCLS[k])+"bb",borderColor:css(BCLS[k])}));
-  mk("bubChart",{type:"bubble",data:{datasets:ds},plugins:[labelPlugin],options:baseOpts({interaction:{mode:"nearest",intersect:true},
-    onClick:(e,els)=>{if(!els.length)return;const el=els[0];st.bubSel=charts.bubChart.data.datasets[el.datasetIndex].data[el.index].sector;renderBubDetail();document.getElementById("bubDetail").scrollIntoView({behavior:"smooth",block:"nearest"})},
+  mk("bubChart",{type:"bubble",data:{datasets:ds},plugins:[labelPlugin],options:baseOpts({layout:{padding:{top:20,right:12}},interaction:{mode:"point",intersect:true},
+    onClick:(e,els,chart)=>{
+      const nearby=$("#bubNearby");
+      if(!els.length)return;
+      const names=els.map(el=>chart.data.datasets[el.datasetIndex].data[el.index].sector);
+      nearby.hidden=names.length===1;
+      nearby.innerHTML=names.map(name=>`<button class="ib" data-bubble-sector="${esc(name)}">${esc(name)}</button>`).join("");
+      selectBubbleSector(names[0]);
+      (nearby.hidden?$("#bubDetail"):nearby).scrollIntoView({block:"nearest"});
+    },
     onHover:(e,els)=>{e.native&&(e.native.target.style.cursor=els.length?"pointer":"default")},
     plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>`${c.raw.sector}: 출현 ${c.raw.x}일 · 강도 ${c.raw.y}%`}}},
     scales:{x:{title:{display:true,text:"출현일수",color:css("--muted")},min:0,grid:{color:css("--line")},ticks:{color:css("--muted")}},
             y:{title:{display:true,text:"평균 강도(%)",color:css("--muted")},min:0,grid:{color:css("--line")},ticks:{color:css("--muted")}}}})});
 }
+function selectBubbleSector(name){
+  st.bubSel=name;
+  renderBubDetail();
+  charts.bubChart?.draw();
+}
+$("#bubNearby").onclick=e=>{
+  const button=e.target.closest("[data-bubble-sector]");
+  if(button)selectBubbleSector(button.dataset.bubbleSector);
+};
 function renderBubDetail(){
   const box=$("#bubDetail"),B=st.D.bubble[st.bubW];
   const p=B&&B.points.find(x=>x.sector===st.bubSel);
@@ -2227,8 +2347,7 @@ function renderSecTop(side,lists){
     return `<div><div class="lbl"><b>${group}</b></div><ol>${items||'<li class="mut">섹터가 지정된 종목 없음</li>'}</ol></div>`;
   }).join("");
 }
-function stockSparkline(ticker){
-  const trace=st.D.price_sparklines?.[ticker];
+function stockSparkline(ticker,trace=st.D.price_sparklines?.[ticker]){
   if(!trace)return "–";
   const points=trace.y.map((y,i)=>`${(100*i/(trace.y.length-1)).toFixed(1)},${2+y*.24}`).join(" ");
   const label=`${trace.from}~${trace.to} 종가 · ${trace.n}거래일 · ${fN(trace.first)}원 → ${fN(trace.last)}원`;

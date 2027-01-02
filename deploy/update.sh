@@ -26,6 +26,7 @@ for name in ("market-flow-trends", "sector-ranks", "sector-turnover", "etf-trend
         raise SystemExit(f"{name} {day} 누락")
 PY
 git add -u -- data/raw/funds.csv docs/data
+git add -- docs/data/joint-flows.js "docs/data/joint-prices-${day:0:4}.js"
 git add -- "data/raw/$day.json.gz" "docs/data/$day.js" "docs/data/rotation-stocks/$day.js"     "docs/data/sector-members/$day.js" "docs/data/sector-turnover-members/$day.js"     "docs/data/rank-members/${day:0:7}.js"
 if ! git diff --cached --quiet; then
     git commit -m "KDASH Korean market close $day"
